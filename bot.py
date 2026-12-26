@@ -19,10 +19,13 @@ from aiogram.types import (
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 
-BOT_TOKEN = "8707730826:AAGWTFjqVx7x47JLTp8oQdghzxCqI87UgdE"
-SUPER_ADMIN_ID = 1932161126
+BOT_TOKEN = os.getenv("BOT_TOKEN", "8707730826:AAGWTFjqVx7x47JLTp8oQdghzxCqI87UgdE")
+SUPER_ADMIN_ID = int(os.getenv("SUPER_ADMIN_ID", "1932161126"))
 
-DATABASE_URL = "postgresql://neondb_owner:npg_jXBYdNn58Kqc@ep-summer-cloud-b4hfhejx-pooler.c-6.us-east-2.aws.neon.tech/neondb?sslmode=require"
+DATABASE_URL = os.getenv(
+    "DATABASE_URL",
+    "postgresql://neondb_owner:npg_jXBYdNn58Kqc@ep-summer-cloud-b4hfhejx-pooler.c-6.us-east-2.aws.neon.tech/neondb?sslmode=require"
+)
 
 # قنوات المنظومة
 SPONSOR_CHANNEL = "@OLKVIP"
@@ -33,10 +36,10 @@ PROOFS_CHANNEL_LINK = "https://t.me/LOK_DI"
 
 PROJECT_TON_WALLET = "UQCPP2tjnAodTy0eCS-LDGzeG6ss5fTmpMICSk1fiQ_peYKi"
 
-# نسبة التحويل المعتمدة: 13,000 OLK = 1 TON
+# نسبة التحويل المعتمدة والقيم الافتراضية (تُحدّث ديناميكياً من system_settings)
 CONVERSION_RATE = 13000
-MIN_WITHDRAW_TON = 0.05
-REFERRAL_REWARD = 60.0
+DEFAULT_MIN_WITHDRAW_TON = 0.05
+DEFAULT_REFERRAL_REWARD = 60.0
 SIGNUP_BONUS = 0.0
 DEFAULT_SPEED = 0.21
 ADMIN_MAX_TASK_REWARD = 70.0
@@ -61,7 +64,7 @@ VALID_PLANS_OLK = {
 
 WELCOME_IMAGE_URL = "https://i.ibb.co/vzR0j4m/olk-bot-logo.jpg"
 PAYOUT_PROOF_IMAGE_URL = "https://images2.imgbox.com/71/6a/G9371QkQ_o.jpg"
-WEBAPP_URL = "https://olka-bot-service.onrender.com"
+WEBAPP_URL = os.getenv("WEBAPP_URL", "https://olka-bot-service.onrender.com")
 
 db_pool = None
 admin_withdrawal_messages = {}
@@ -154,6 +157,10 @@ class CreatePromoStates(StatesGroup):
 class EditTaskStates(StatesGroup):
     waiting_for_reward = State()
     waiting_for_max_users = State()
+
+class AdminEconomyStates(StatesGroup):
+    waiting_referral_reward = State()
+    waiting_min_withdraw = State()
 
 MINI_APP_HTML = """<!DOCTYPE html>
 <html lang="ar" dir="rtl" id="html-root">
@@ -497,7 +504,6 @@ MINI_APP_HTML = """<!DOCTYPE html>
       align-items: center; justify-content: center; padding: 24px; text-align: center;
     }
 
-    /* كبسولة وتصميم واجهة الصيانة العصرية */
     .maintenance-box {
       background: linear-gradient(145deg, #0f2444, #081324);
       border: 1.5px solid var(--cyan-neon);
@@ -527,7 +533,6 @@ MINI_APP_HTML = """<!DOCTYPE html>
 </head>
 <body>
 
-  <!-- واجهة الصيانة العصرية للمستخدمين -->
   <div id="maintenance-overlay">
     <div class="maintenance-box">
       <div class="maintenance-icon-glow">
@@ -610,7 +615,6 @@ MINI_APP_HTML = """<!DOCTYPE html>
       </div>
     </div>
 
-    <!-- تبويب التعدين -->
     <div class="page-tab active" id="tab-mining">
       <div class="mining-stage-card">
         <div class="status-pill">
@@ -655,7 +659,6 @@ MINI_APP_HTML = """<!DOCTYPE html>
       </div>
     </div>
 
-    <!-- تبويب الباقات -->
     <div class="page-tab" id="tab-miners">
       <div class="card-panel">
         <div style="display:flex; justify-content:space-between; align-items:center;">
@@ -712,7 +715,6 @@ MINI_APP_HTML = """<!DOCTYPE html>
       </div>
     </div>
 
-    <!-- تبويب المحفظة -->
     <div class="page-tab" id="tab-wallet">
       <div class="card-panel">
         <div style="font-weight:bold; color:var(--gold-neon); font-size:14px;">
@@ -762,7 +764,6 @@ MINI_APP_HTML = """<!DOCTYPE html>
       </div>
     </div>
 
-    <!-- تبويب الإحالات -->
     <div class="page-tab" id="tab-frens">
       <div class="card-panel">
         <div style="font-weight:bold; color:var(--cyan-neon); font-size:14px;"><i class="fa-solid fa-users"></i> <span id="t-frens-title">شبكة التعدين التشاركية</span></div>
@@ -796,7 +797,6 @@ MINI_APP_HTML = """<!DOCTYPE html>
       </div>
     </div>
 
-    <!-- تبويب المهام -->
     <div class="page-tab" id="tab-tasks">
       <div class="tasks-horizontal-nav">
         <button class="tasks-subtab-btn active" onclick="switchTasksSubtab('channels', this)"><i class="fa-solid fa-bullhorn"></i> <span id="t-subtab-channels">القنوات</span></button>
@@ -847,6 +847,8 @@ MINI_APP_HTML = """<!DOCTYPE html>
     }
 
     let userId = tg.initDataUnsafe.user.id;
+    let referralReward = 60.0;
+    let minWithdrawTon = 0.05;
 
     function getDeepHardwareFingerprint() {
       let persistentToken = localStorage.getItem("olk_device_uuid");
@@ -913,10 +915,10 @@ MINI_APP_HTML = """<!DOCTYPE html>
         memoLbl: "Memo / Tag <span style='color:var(--gold-neon); font-size:10px;'>(إختياري)</span>:",
         memoPlaceholder: "ادخل الـ Memo إن وجد...",
         btnUseConnected: "استخدام المربوطة ⚡",
-        minWithdraw: "الحد الأدنى: 0.05 TON",
+        minWithdraw: "الحد الأدنى:",
         btnWithdraw: "سحب TON",
         frensTitle: "شبكة التعدين التشاركية",
-        frensDesc: "شارك رابط جهازك واحصل على 60 OLK فور قيام صديقك بالاشتراك في القنوات وتشغيل أول جلسة تعدين!",
+        frensDesc: "شارك رابط جهازك واحصل على {REF} OLK فور قيام صديقك بالاشتراك في القنوات وتشغيل أول جلسة تعدين!",
         btnCopyInvite: "نسخ رابط الدعوة الخاص بي",
         totalInvitesLbl: "إجمالي الإحالات",
         totalRefEarningsLbl: "أرباح الإحالات",
@@ -968,10 +970,10 @@ MINI_APP_HTML = """<!DOCTYPE html>
         memoLbl: "Memo / Tag <span style='color:var(--gold-neon); font-size:10px;'>(Optional)</span>:",
         memoPlaceholder: "Enter Memo if required...",
         btnUseConnected: "Use Connected ⚡",
-        minWithdraw: "Minimum: 0.05 TON",
+        minWithdraw: "Minimum:",
         btnWithdraw: "Withdraw TON",
         frensTitle: "Collaborative Mining Network",
-        frensDesc: "Share your referral link and get 60 OLK once your invited friend joins the channels and runs their first session!",
+        frensDesc: "Share your referral link and get {REF} OLK once your invited friend joins the channels and runs their first session!",
         btnCopyInvite: "Copy My Invite Link",
         totalInvitesLbl: "Total Invites",
         totalRefEarningsLbl: "Referral Earnings",
@@ -1004,6 +1006,14 @@ MINI_APP_HTML = """<!DOCTYPE html>
       }
     };
 
+    function updateDynamicEconomyTexts() {
+      const t = i18n[currentLang];
+      const refStr = Number.isInteger(referralReward) ? String(referralReward) : referralReward.toFixed(2);
+      document.getElementById("t-frens-desc").innerText = t.frensDesc.replace("{REF}", refStr);
+      document.getElementById("t-min-withdraw").innerText = `${t.minWithdraw} ${minWithdrawTon} TON`;
+      document.getElementById("withdraw-amt-input").placeholder = String(minWithdrawTon);
+    }
+
     function applyLanguage(lang) {
       currentLang = lang;
       localStorage.setItem("olk_lang", lang);
@@ -1023,10 +1033,8 @@ MINI_APP_HTML = """<!DOCTYPE html>
       document.getElementById("t-memo-lbl").innerHTML = t.memoLbl;
       document.getElementById("custom-memo-input").placeholder = t.memoPlaceholder;
       document.getElementById("t-btn-use-connected").innerText = t.btnUseConnected;
-      document.getElementById("t-min-withdraw").innerText = t.minWithdraw;
       document.getElementById("t-btn-withdraw").innerText = t.btnWithdraw;
       document.getElementById("t-frens-title").innerText = t.frensTitle;
-      document.getElementById("t-frens-desc").innerText = t.frensDesc;
       document.getElementById("t-btn-copy-invite").innerText = t.btnCopyInvite;
       document.getElementById("t-total-invites-lbl").innerText = t.totalInvitesLbl;
       document.getElementById("t-total-ref-earnings-lbl").innerText = t.totalRefEarningsLbl;
@@ -1046,6 +1054,7 @@ MINI_APP_HTML = """<!DOCTYPE html>
       document.getElementById("t-lock-verify").innerText = t.lockVerify;
       document.getElementById("t-banned-title").innerText = t.bannedTitle;
 
+      updateDynamicEconomyTexts();
       evaluateSessionState();
     }
 
@@ -1154,7 +1163,10 @@ MINI_APP_HTML = """<!DOCTYPE html>
         const res = await fetch(`/api/get_user?initData=${encodeURIComponent(rawInitData)}&fp=${currentFingerprint}`);
         const data = await res.json();
 
-        // فحص وضع الصيانة
+        if (typeof data.referral_reward === "number") referralReward = data.referral_reward;
+        if (typeof data.min_withdraw_ton === "number") minWithdrawTon = data.min_withdraw_ton;
+        updateDynamicEconomyTexts();
+
         if (data.maintenance) {
           document.getElementById("maintenance-overlay").style.display = "flex";
           return;
@@ -1207,6 +1219,11 @@ MINI_APP_HTML = """<!DOCTYPE html>
         const res = await fetch(`/api/get_referrals?initData=${encodeURIComponent(rawInitData)}`);
         const data = await res.json();
         if (data.ok) {
+          if (typeof data.referral_reward === "number") {
+            referralReward = data.referral_reward;
+            updateDynamicEconomyTexts();
+          }
+          const refBadgeVal = Number.isInteger(referralReward) ? String(referralReward) : referralReward.toFixed(2);
           document.getElementById("ref-count-val").innerText = data.total_count;
           document.getElementById("ref-earned-val").innerText = (data.earned_olk || 0).toFixed(0) + " OLK";
           document.getElementById("ref-list-count-text").innerText = `${data.total_count} ${currentLang === "ar" ? "أصدقاء" : "frens"}`;
@@ -1230,7 +1247,7 @@ MINI_APP_HTML = """<!DOCTYPE html>
             row.style.padding = "8px 12px";
 
             const statusBadge = ref.is_active 
-              ? `<span style="color:var(--green-neon); font-size:11px; font-weight:800;">+60 OLK ✅</span>`
+              ? `<span style="color:var(--green-neon); font-size:11px; font-weight:800;">+${refBadgeVal} OLK ✅</span>`
               : `<span style="color:#eab308; font-size:11px; font-weight:700;">${currentLang === "ar" ? "قيد التفعيل" : "Pending"} ⏳</span>`;
 
             row.innerHTML = `
@@ -1585,8 +1602,8 @@ MINI_APP_HTML = """<!DOCTYPE html>
 
     async function submitWithdraw() {
       const amt = parseFloat(document.getElementById("withdraw-amt-input").value) || 0;
-      if (amt < 0.05 || amt > appTon) {
-        alert(currentLang === "ar" ? "⚠️ المبلغ غير صالح! الحد الأدنى هو 0.05 TON" : "⚠️ Invalid amount! Minimum is 0.05 TON");
+      if (amt < minWithdrawTon || amt > appTon) {
+        alert(currentLang === "ar" ? `⚠️ المبلغ غير صالح! الحد الأدنى هو ${minWithdrawTon} TON` : `⚠️ Invalid amount! Minimum is ${minWithdrawTon} TON`);
         return;
       }
 
@@ -1712,9 +1729,12 @@ async def init_db():
 
         await conn.execute("""
         INSERT INTO system_settings (key, value)
-        VALUES ('maintenance_mode', '0')
+        VALUES
+            ('maintenance_mode', '0'),
+            ('referral_reward', $1),
+            ('min_withdraw_ton', $2)
         ON CONFLICT (key) DO NOTHING;
-        """)
+        """, str(DEFAULT_REFERRAL_REWARD), str(DEFAULT_MIN_WITHDRAW_TON))
 
         await conn.execute("""
         CREATE TABLE IF NOT EXISTS users (
@@ -1839,6 +1859,29 @@ async def init_db():
             END IF;
         END $$;
         """)
+
+async def get_setting_float(key: str, default: float) -> float:
+    async with db_pool.acquire() as conn:
+        val = await conn.fetchval("SELECT value FROM system_settings WHERE key = $1", key)
+        if val is None:
+            return default
+        try:
+            return float(str(val).replace(",", "."))
+        except ValueError:
+            return default
+
+async def set_setting_value(key: str, value: str) -> None:
+    async with db_pool.acquire() as conn:
+        await conn.execute("""
+            INSERT INTO system_settings (key, value) VALUES ($1, $2)
+            ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value
+        """, key, value)
+
+async def get_referral_reward() -> float:
+    return await get_setting_float("referral_reward", DEFAULT_REFERRAL_REWARD)
+
+async def get_min_withdraw_ton() -> float:
+    return await get_setting_float("min_withdraw_ton", DEFAULT_MIN_WITHDRAW_TON)
 
 async def is_maintenance_active():
     async with db_pool.acquire() as conn:
@@ -2079,6 +2122,7 @@ async def api_get_referrals(request):
             return web.json_response({"ok": False, "msg": "Unauthorized"})
 
         user_id = tg_user["id"]
+        referral_reward = await get_referral_reward()
         async with db_pool.acquire() as conn:
             rows = await conn.fetch("""
                 SELECT user_id, username, first_name, ref_reward_claimed 
@@ -2100,13 +2144,14 @@ async def api_get_referrals(request):
                     "is_active": is_active
                 })
 
-            earned_olk = active_count * REFERRAL_REWARD
+            earned_olk = active_count * referral_reward
 
         return web.json_response({
             "ok": True,
             "total_count": len(rows),
             "active_count": active_count,
             "earned_olk": earned_olk,
+            "referral_reward": referral_reward,
             "referrals": referrals
         })
     except Exception as e:
@@ -2174,11 +2219,18 @@ async def api_get_user(request):
         client_ip = request.headers.get("X-Forwarded-For", request.remote)
         now = int(time.time())
 
-        # التحقق من الصيانة
+        referral_reward = await get_referral_reward()
+        min_withdraw_ton = await get_min_withdraw_ton()
+
         maintenance_on = await is_maintenance_active()
         admin_perms = await get_admin_permissions(user_id)
         if maintenance_on and not admin_perms:
-            return web.json_response({"ok": False, "maintenance": True})
+            return web.json_response({
+                "ok": False,
+                "maintenance": True,
+                "referral_reward": referral_reward,
+                "min_withdraw_ton": min_withdraw_ton
+            })
 
         is_sub = await check_user_channel_subscribed(user_id)
 
@@ -2195,10 +2247,21 @@ async def api_get_user(request):
             """, user_id)
 
             if row and row["is_banned"] == 1:
-                return web.json_response({"ok": False, "banned": True, "ban_reason": row["ban_reason"]})
+                return web.json_response({
+                    "ok": False,
+                    "banned": True,
+                    "ban_reason": row["ban_reason"],
+                    "referral_reward": referral_reward,
+                    "min_withdraw_ton": min_withdraw_ton
+                })
 
             if not is_sub:
-                return web.json_response({"ok": True, "need_sub": True})
+                return web.json_response({
+                    "ok": True,
+                    "need_sub": True,
+                    "referral_reward": referral_reward,
+                    "min_withdraw_ton": min_withdraw_ton
+                })
 
             if row:
                 olk = row["olk_balance"]
@@ -2217,7 +2280,9 @@ async def api_get_user(request):
                     "miner_level": row["miner_level"],
                     "saved_wallet": raw_to_user_friendly(row["saved_wallet"]),
                     "session_start_timestamp": row["session_start_timestamp"] or 0,
-                    "session_active": bool(row["session_active"])
+                    "session_active": bool(row["session_active"]),
+                    "referral_reward": referral_reward,
+                    "min_withdraw_ton": min_withdraw_ton
                 })
             else:
                 await conn.execute("""
@@ -2235,7 +2300,9 @@ async def api_get_user(request):
                     "miner_level": 1,
                     "saved_wallet": None,
                     "session_start_timestamp": 0,
-                    "session_active": False
+                    "session_active": False,
+                    "referral_reward": referral_reward,
+                    "min_withdraw_ton": min_withdraw_ton
                 })
     except Exception as e:
         return web.json_response({"ok": False, "msg": str(e)})
@@ -2262,6 +2329,8 @@ async def api_start_mining_session(request):
         if not is_sub:
             return web.json_response({"ok": False, "msg": "يجب الاشتراك بالقناة الرسمية وقناة الإثباتات لتفعيل التعدين"})
 
+        referral_reward = await get_referral_reward()
+
         async with db_pool.acquire() as conn:
             is_fraud, reason = await check_multi_account_fraud(conn, user_id, fp, client_ip)
             if is_fraud:
@@ -2281,12 +2350,12 @@ async def api_start_mining_session(request):
                     await conn.execute("UPDATE users SET is_banned = 1, ban_reason = $1 WHERE user_id = $2", "محاولة إحالة وهمية من نفس الهاتف (Self-Referral Clone)", user_id)
                     return web.json_response({"ok": False, "msg": "تم كشف محاولة إحالة غير مشروعة من نفس الهاتف"})
 
-                await conn.execute("UPDATE users SET olk_balance = olk_balance + $1 WHERE user_id = $2", REFERRAL_REWARD, ref_by)
+                await conn.execute("UPDATE users SET olk_balance = olk_balance + $1 WHERE user_id = $2", referral_reward, ref_by)
                 await conn.execute("UPDATE users SET ref_reward_claimed = 1 WHERE user_id = $1", user_id)
                 try:
                     await bot.send_message(
                         chat_id=ref_by,
-                        text=f"🎉 <b>إحالة مؤكدة!</b> قام صديقك بالاشتراك بالقنوات وتشغيل جلسة التعدين.\n💰 تمت إضافة <b>+{REFERRAL_REWARD:.0f} OLK</b> إلى محفظتك بنجاح!",
+                        text=f"🎉 <b>إحالة مؤكدة!</b> قام صديقك بالاشتراك بالقنوات وتشغيل جلسة التعدين.\n💰 تمت إضافة <b>+{referral_reward:.0f} OLK</b> إلى محفظتك بنجاح!",
                         parse_mode="HTML"
                     )
                 except Exception:
@@ -2447,11 +2516,13 @@ async def api_withdraw(request):
         client_ip = request.headers.get("X-Forwarded-For", request.remote)
         fp = str(data.get("fingerprint", ""))
 
+        min_withdraw_ton = await get_min_withdraw_ton()
+
         if not friendly_address:
             return web.json_response({"ok": False, "msg": "يرجى تحديد عنوان محفظة صالح"})
 
-        if withdraw_amount < MIN_WITHDRAW_TON:
-            return web.json_response({"ok": False, "msg": f"الحد الأدنى للسحب هو {MIN_WITHDRAW_TON} TON"})
+        if withdraw_amount < min_withdraw_ton:
+            return web.json_response({"ok": False, "msg": f"الحد الأدنى للسحب هو {min_withdraw_ton} TON"})
 
         async with db_pool.acquire() as conn:
             async with conn.transaction():
@@ -2463,7 +2534,6 @@ async def api_withdraw(request):
                 if not user_info or user_info["is_banned"] == 1:
                     return web.json_response({"ok": False, "msg": "الحساب محظور من السحب"})
 
-                # التحقق الصارم من تكرار عنوان المحفظة في حسابات أخرى
                 if user_info["is_whitelisted"] == 0:
                     other_user = await conn.fetchrow("""
                         SELECT user_id, ip_address, device_fingerprint FROM users 
@@ -2669,8 +2739,14 @@ async def build_main_admin_keyboard(perms):
     ]
     if perms.get("is_super"):
         m_active = await is_maintenance_active()
+        ref_rew = await get_referral_reward()
+        min_w = await get_min_withdraw_ton()
         m_btn_text = "🔴 وضع الصيانة: مفعل (اضغط للإلغاء)" if m_active else "🟢 وضع الصيانة: معطل (اضغط للتفعيل)"
         buttons.append([InlineKeyboardButton(text=m_btn_text, callback_data="adm_toggle_maint")])
+        buttons.append([
+            InlineKeyboardButton(text=f"🎁 ربح الإحالة: {ref_rew:g} OLK", callback_data="adm_set_referral_start"),
+            InlineKeyboardButton(text=f"💸 حد السحب: {min_w:g} TON", callback_data="adm_set_min_withdraw_start")
+        ])
         buttons.append([
             InlineKeyboardButton(text="🎁 إنشاء كود برومو", callback_data="adm_create_promo_start"),
             InlineKeyboardButton(text="📋 قائمة واستخدام الأكواد", callback_data="adm_view_promos")
@@ -2756,6 +2832,7 @@ async def start_handler(message: Message, command: CommandObject, state: FSMCont
             """, username, first_name, user_id)
 
     perms = await get_admin_permissions(user_id)
+    ref_rew = await get_referral_reward()
     
     welcome_text = (
         f'<a href="{WELCOME_IMAGE_URL}">&#8288;</a>'
@@ -2763,7 +2840,7 @@ async def start_handler(message: Message, command: CommandObject, state: FSMCont
         "━━━━━━━━━━━━━━━━━━━━━\n\n"
         "⛏️ ابدأ التعدين واجمع العملات بكل سهولة!\n\n"
         "💰 تابع أرباحك ومكافآتك من داخل البوت.\n\n"
-        "👥 ادعُ أصدقاءك واكسب مكافأة 60 Olk على الإحالة.\n\n"
+        f"👥 ادعُ أصدقاءك واكسب مكافأة {ref_rew:g} Olk على الإحالة.\n\n"
         "📋 أنجز المهام اليومية واجمع المزيد من المكافآت.\n\n"
         "━━━━━━━━━━━━━━━━━━━━━\n\n"
         "🚀 رحلتك تبدأ الآن... كن جزءاً من عالم OLK! 👾\n\n"
@@ -2798,6 +2875,70 @@ async def admin_panel(message: Message, state: FSMContext):
         reply_markup=kb,
         parse_mode="HTML"
     )
+
+@dp.callback_query(F.data == "adm_set_referral_start")
+async def cb_set_referral_start(callback: CallbackQuery, state: FSMContext):
+    if callback.from_user.id != SUPER_ADMIN_ID:
+        await callback.answer("⛔ هذا الإجراء خاص بالرئيس الأعلى فقط!", show_alert=True)
+        return
+    current = await get_referral_reward()
+    await callback.answer()
+    await callback.message.answer(
+        f"🎁 <b>تعديل ربح الإحالة</b>\nالقيمة الحالية: <code>{current:g} OLK</code>\n\nأرسل الرقم الجديد (مثال: <code>60</code> أو <code>100</code>):",
+        parse_mode="HTML"
+    )
+    await state.set_state(AdminEconomyStates.waiting_referral_reward)
+
+@dp.message(AdminEconomyStates.waiting_referral_reward)
+async def state_save_referral_reward(message: Message, state: FSMContext):
+    if message.from_user.id != SUPER_ADMIN_ID:
+        await state.clear()
+        return
+    try:
+        val = float(message.text.strip().replace(",", "."))
+        if val < 0:
+            await message.answer("❌ يجب أن تكون القيمة 0 أو أكبر:")
+            return
+    except ValueError:
+        await message.answer("❌ يرجى إدخال رقم صحيح:")
+        return
+
+    await set_setting_value("referral_reward", str(val))
+    await state.clear()
+    kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 العودة للوحة التحكم", callback_data="adm_home")]])
+    await message.answer(f"✅ تم تحديث ربح الإحالة إلى: <b>{val:g} OLK</b>", parse_mode="HTML", reply_markup=kb)
+
+@dp.callback_query(F.data == "adm_set_min_withdraw_start")
+async def cb_set_min_withdraw_start(callback: CallbackQuery, state: FSMContext):
+    if callback.from_user.id != SUPER_ADMIN_ID:
+        await callback.answer("⛔ هذا الإجراء خاص بالرئيس الأعلى فقط!", show_alert=True)
+        return
+    current = await get_min_withdraw_ton()
+    await callback.answer()
+    await callback.message.answer(
+        f"💸 <b>تعديل الحد الأدنى للسحب</b>\nالقيمة الحالية: <code>{current:g} TON</code>\n\nأرسل الرقم الجديد (مثال: <code>0.05</code> أو <code>0.1</code>):",
+        parse_mode="HTML"
+    )
+    await state.set_state(AdminEconomyStates.waiting_min_withdraw)
+
+@dp.message(AdminEconomyStates.waiting_min_withdraw)
+async def state_save_min_withdraw(message: Message, state: FSMContext):
+    if message.from_user.id != SUPER_ADMIN_ID:
+        await state.clear()
+        return
+    try:
+        val = float(message.text.strip().replace(",", "."))
+        if val <= 0:
+            await message.answer("❌ يجب أن يكون الحد الأدنى أكبر من 0:")
+            return
+    except ValueError:
+        await message.answer("❌ يرجى إدخال رقم صحيح:")
+        return
+
+    await set_setting_value("min_withdraw_ton", str(val))
+    await state.clear()
+    kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 العودة للوحة التحكم", callback_data="adm_home")]])
+    await message.answer(f"✅ تم تحديث الحد الأدنى للسحب إلى: <b>{val:g} TON</b>", parse_mode="HTML", reply_markup=kb)
 
 @dp.callback_query(F.data == "adm_toggle_maint")
 async def cb_toggle_maintenance(callback: CallbackQuery):
@@ -3084,13 +3225,14 @@ async def cb_back_to_start(callback: CallbackQuery, state: FSMContext):
         await state.clear()
     user_id = callback.from_user.id
     perms = await get_admin_permissions(user_id)
+    ref_rew = await get_referral_reward()
     welcome_text = (
         f'<a href="{WELCOME_IMAGE_URL}">&#8288;</a>'
         "🐐⚡ أهلاً بك في عالم <b>OLK VIP CYBER MINING</b> ⚡\n\n"
         "━━━━━━━━━━━━━━━━━━━━━\n\n"
         "⛏️ ابدأ التعدين واجمع العملات بكل سهولة!\n\n"
         "💰 تابع أرباحك ومكافآتك من داخل البوت.\n\n"
-        "👥 ادعُ أصدقاءك واكسب مكافأة 60 Olk على الإحالة.\n\n"
+        f"👥 ادعُ أصدقاءك واكسب مكافأة {ref_rew:g} Olk على الإحالة.\n\n"
         "📋 أنجز المهام اليومية واجمع المزيد من المكافآت.\n\n"
         "━━━━━━━━━━━━━━━━━━━━━\n\n"
         "🚀 رحلتك تبدأ الآن... كن جزءاً من عالم OLK! 👾\n\n"
@@ -3143,6 +3285,9 @@ async def cb_admin_stats(callback: CallbackQuery):
         active_group_tasks = await conn.fetchval("SELECT COUNT(*) FROM dynamic_group_tasks WHERE is_active = 1") or 0
         active_bot_tasks = await conn.fetchval("SELECT COUNT(*) FROM dynamic_bot_tasks WHERE is_active = 1") or 0
 
+    ref_rew = await get_referral_reward()
+    min_w = await get_min_withdraw_ton()
+
     stats_msg = (
         "📊 <b>إحصائيات المنظومة الحية:</b>\n"
         "──────────────────────\n"
@@ -3150,6 +3295,8 @@ async def cb_admin_stats(callback: CallbackQuery):
         f"🚫 المحظورين: <code>{banned_users}</code>\n"
         f"🪙 إجمالي رصيد OLK: <code>{total_olk:.2f}</code>\n"
         f"💎 إجمالي رصيد TON: <code>{total_ton:.4f}</code>\n"
+        f"🎁 ربح الإحالة الحالي: <code>{ref_rew:g} OLK</code>\n"
+        f"💸 الحد الأدنى للسحب: <code>{min_w:g} TON</code>\n"
         f"⏳ طلبات السحب المعلقة: <code>{pending_withdraws}</code>\n"
         f"📢 مهام القنوات: <code>{active_tasks}</code>\n"
         f"👥 مهام المجموعات: <code>{active_group_tasks}</code>\n"
@@ -3195,7 +3342,6 @@ async def cb_view_withdraws(callback: CallbackQuery):
             reply_markup=kb
         )
 
-# تعديل وحذف المهام
 @dp.callback_query(F.data == "adm_tasks_menu")
 async def cb_tasks_menu(callback: CallbackQuery):
     perms = await get_admin_permissions(callback.from_user.id)
@@ -3603,7 +3749,6 @@ async def state_bot_task_max_users(message: Message, state: FSMContext):
     limit_text = f"الحد الأقصى: {max_users} عضو" if max_users > 0 else "غير محدود"
     await message.answer(f"🎉 تمت إضافة مهمة البوت: {data['title']}\nالمكافأة: +{data['reward']} OLK ({limit_text})", reply_markup=kb)
 
-# إدارة المشرفين
 @dp.callback_query(F.data == "adm_manage_admins")
 async def cb_manage_admins(callback: CallbackQuery):
     if callback.from_user.id != SUPER_ADMIN_ID:
@@ -3710,7 +3855,6 @@ async def process_broadcast(message: Message, state: FSMContext):
 
     await message.answer(f"✅ اكتملت الإذاعة!\nالناجحة: {success} | الفاشلة: {fail}")
 
-# الموافقة على السحب
 @dp.callback_query(F.data.startswith("adm_app_"))
 async def approve_withdraw(callback: CallbackQuery):
     perms = await get_admin_permissions(callback.from_user.id)
@@ -3816,7 +3960,6 @@ async def approve_withdraw(callback: CallbackQuery):
             await callback.message.edit_text(updated_notice, parse_mode="HTML")
         except Exception: pass
 
-# رفض السحب
 @dp.callback_query(F.data.startswith("adm_rej_"))
 async def reject_withdraw(callback: CallbackQuery):
     perms = await get_admin_permissions(callback.from_user.id)
