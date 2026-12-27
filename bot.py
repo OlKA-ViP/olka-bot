@@ -30,7 +30,9 @@ DATABASE_URL = os.getenv(
 # قيم ابتدائية تُستخدم فقط لتهيئة الجدول إذا كان فارغاً؛ التحكم الفعلي من لوحة الأدمن
 INITIAL_MANDATORY_CHANNEL = os.getenv("MANDATORY_CHANNEL", "@LOK_DI")
 INITIAL_MANDATORY_CHANNEL_LINK = os.getenv("MANDATORY_CHANNEL_LINK", "https://t.me/LOK_DI")
-PROOFS_CHANNEL = os.getenv("PROOFS_CHANNEL_ID", INITIAL_MANDATORY_CHANNEL)
+
+# قناة إثباتات السحب الثابتة (نص فقط بدون صورة)
+PROOFS_CHANNEL = os.getenv("PROOFS_CHANNEL_ID", "@OLK_chbot")
 
 PROJECT_TON_WALLET = "UQCPP2tjnAodTy0eCS-LDGzeG6ss5fTmpMICSk1fiQ_peYKi"
 
@@ -60,7 +62,6 @@ VALID_PLANS_OLK = {
 }
 
 WELCOME_IMAGE_URL = "https://i.ibb.co/vzR0j4m/olk-bot-logo.jpg"
-PAYOUT_PROOF_IMAGE_URL = "https://images2.imgbox.com/71/6a/G9371QkQ_o.jpg"
 WEBAPP_URL = os.getenv("WEBAPP_URL", "https://olka-bot-service.onrender.com")
 
 db_pool = None
@@ -4017,56 +4018,47 @@ async def approve_withdraw(callback: CallbackQuery):
 
     user_tag = f"@{uname}" if uname else f"{fname}"
     now_time = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    memo_proof_line = f"🏷️ <b>Memo:</b> <code>{html.escape(w_memo)}</code>\n" if w_memo else ""
 
-    proof_caption = (
-        "✅ <b>إثبات دفع وسحب جديد | NEW PAYOUT</b>\n\n"
+    proof_text = (
+        "✅ <b>إثبات سحب جديد | NEW PAYOUT</b>\n"
+        "━━━━━━━━━━━━━━━━━━━━━\n"
         f"👤 <b>المستلم:</b> {html.escape(user_tag)}\n"
-        f"💰 <b>المبلغ:</b> <code>{amount:.4f} TON</code> 💎\n"
-        f"📫 <b>المحفظة:</b> <code>{masked_wallet}</code>\n"
-        f"⚡ <b>الحالة:</b> مكتمل ومدفوع (Paid)\n"
-        f"🕒 <b>التاريخ:</b> <code>{now_time}</code>\n\n"
-        "💎 <i>استمر في التعدين واكسب TON و OLK يومياً!</i>\n"
-        "🤖 <b>البوت الرسمي:</b> @OlkaVip_bot"
+        f"💰 <b>المبلغ:</b> <code>{amount:.4f} TON</code>\n"
+        f"📫 <b>العنوان:</b> <code>{masked_wallet}</code>\n"
+        f"{memo_proof_line}"
+        f"⚡ <b>الحالة:</b> مدفوع (Paid)\n"
+        f"🕒 <b>التاريخ:</b> <code>{now_time}</code>\n"
+        "━━━━━━━━━━━━━━━━━━━━━\n"
+        "🤖 <b>البوت:</b> @OlkaVip_bot"
     )
 
     proof_kb = InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(text="⚡ ابدأ التعدين الآن", url="https://t.me/OlkaVip_bot")]
     ])
 
-    force_chs = await get_force_channels()
-    proof_target = _parse_chat_target(force_chs[0]["chat_id"]) if force_chs else _parse_chat_target(PROOFS_CHANNEL)
+    proof_target = _parse_chat_target(PROOFS_CHANNEL)
     proof_posted = False
     proof_err_text = ""
 
     try:
-        await bot.send_photo(
+        await bot.send_message(
             chat_id=proof_target,
-            photo=PAYOUT_PROOF_IMAGE_URL,
-            caption=proof_caption,
+            text=proof_text,
             parse_mode="HTML",
             reply_markup=proof_kb
         )
         proof_posted = True
     except Exception as e:
-        print(f"[PROOF PHOTO ERROR] target={proof_target} w_id={w_id}: {e}")
-        try:
-            await bot.send_message(
-                chat_id=proof_target,
-                text=proof_caption,
-                parse_mode="HTML",
-                reply_markup=proof_kb
-            )
-            proof_posted = True
-        except Exception as e2:
-            proof_err_text = str(e2)
-            print(f"[PROOF MSG ERROR] target={proof_target} w_id={w_id}: {e2}")
+        proof_err_text = str(e)
+        print(f"[PROOF MSG ERROR] target={proof_target} w_id={w_id}: {e}")
 
     admin_done_by = f"@{callback.from_user.username}" if callback.from_user.username else f"ID: {callback.from_user.id}"
     memo_str = f"\n🏷️ <b>الـ Memo:</b> <code>{html.escape(w_memo)}</code>" if w_memo else ""
     if proof_posted:
-        proof_status_line = "✅ <b>تمت الموافقة والدفع ونشر الإثبات في القناة!</b>"
+        proof_status_line = "✅ <b>تمت الموافقة والدفع ونشر الإثبات نصياً في @OLK_chbot!</b>"
     else:
-        proof_status_line = f"⚠️ <b>تمت الموافقة والدفع، لكن فشل النشر التلقائي في القناة:</b> <code>{html.escape(proof_err_text[:180])}</code>"
+        proof_status_line = f"⚠️ <b>تمت الموافقة والدفع، لكن فشل النشر في @OLK_chbot:</b> <code>{html.escape(proof_err_text[:180])}</code>"
 
     updated_notice = (
         f"📄 <b>طلب سحب #{w_id}</b>\n"
