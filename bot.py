@@ -870,10 +870,18 @@ MINI_APP_HTML_TEMPLATE = """<!DOCTYPE html>
     let referralReward = 60.0;
     let minWithdrawTon = 0.05;
     const ADSGRAM_BLOCK_ID = "ADSGRAM_BLOCK_ID_PLACEHOLDER";
-    const adsgramController = window.Adsgram?.init({
-      blockId: ADSGRAM_BLOCK_ID,
-      debug: false
-    });
+
+    let adsgramController = null;
+    try {
+      if (window.Adsgram && typeof window.Adsgram.init === "function") {
+        adsgramController = window.Adsgram.init({
+          blockId: ADSGRAM_BLOCK_ID,
+          debug: false
+        });
+      }
+    } catch (e) {
+      console.warn("AdsGram init warning:", e);
+    }
 
     async function watchAdsgramReward() {
       const btn = document.getElementById("btn-adsgram-reward");
@@ -899,7 +907,7 @@ MINI_APP_HTML_TEMPLATE = """<!DOCTYPE html>
           });
           const data = await res.json();
           if (data.ok) {
-            appOlk = data.olk_balance;
+            appOlk = Number(data.olk_balance ?? appOlk);
             document.getElementById("olk-bal-val").innerText = appOlk.toFixed(2) + " OLK";
             if (statusEl) statusEl.textContent = data.msg || (currentLang === "ar" ? "تمت إضافة المكافأة!" : "Reward added!");
             alert(data.msg || "🎉 Reward claimed!");
@@ -920,10 +928,11 @@ MINI_APP_HTML_TEMPLATE = """<!DOCTYPE html>
     }
 
     function getDeepHardwareFingerprint() {
-      let persistentToken = localStorage.getItem("olk_device_uuid");
+      let persistentToken = null;
+      try { persistentToken = localStorage.getItem("olk_device_uuid"); } catch (e) {}
       if (!persistentToken) {
         persistentToken = 'DEV_' + Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15);
-        localStorage.setItem("olk_device_uuid", persistentToken);
+        try { localStorage.setItem("olk_device_uuid", persistentToken); } catch (e) {}
       }
 
       const nav = window.navigator;
@@ -961,7 +970,9 @@ MINI_APP_HTML_TEMPLATE = """<!DOCTYPE html>
 
     const currentFingerprint = getDeepHardwareFingerprint();
 
-    let currentLang = localStorage.getItem("olk_lang") || "ar";
+    let currentLang = "ar";
+    try { currentLang = localStorage.getItem("olk_lang") || "ar"; } catch (e) {}
+
     const i18n = {
       ar: {
         dir: "rtl",
@@ -1083,7 +1094,7 @@ MINI_APP_HTML_TEMPLATE = """<!DOCTYPE html>
 
     function applyLanguage(lang) {
       currentLang = lang;
-      localStorage.setItem("olk_lang", lang);
+      try { localStorage.setItem("olk_lang", lang); } catch (e) {}
       const t = i18n[lang];
       document.getElementById("html-root").dir = t.dir;
       document.getElementById("lang-btn-text").innerText = t.btnLang;
@@ -1161,51 +1172,61 @@ MINI_APP_HTML_TEMPLATE = """<!DOCTYPE html>
 
     const EIGHT_HOURS_SEC = 8 * 3600;
 
-    const tonConnectUI = new TON_CONNECT_UI.TonConnectUI({
-      manifestUrl: window.location.origin + '/tonconnect-manifest.json'
-    });
-
-    tonConnectUI.onStatusChange(async (wallet) => {
-      const t = i18n[currentLang];
-      if (wallet) {
-        if (wallet.account.chain && String(wallet.account.chain) !== "-239") {
-          alert(currentLang === "ar"
-            ? "⚠️ تحذير: شبكة Testnet التجريبية غير مقبولة نهائياً! يرجى تحويل المحفظة إلى شبكة TON الرئيسية (Mainnet)."
-            : "⚠️ Error: Testnet is blocked! Please switch your wallet to Mainnet.");
-          tonConnectUI.disconnect();
-          return;
-        }
-
-        try {
-          connectedWallet = TON_CONNECT_UI.toUserFriendlyAddress(wallet.account.address);
-        } catch(e) {
-          connectedWallet = wallet.account.address;
-        }
-        document.getElementById("wallet-addr-text").innerText = connectedWallet.slice(0, 4) + '...' + connectedWallet.slice(-4);
-        const b = document.getElementById("wallet-badge-btn");
-        b.innerText = t.btnConnected;
-        b.classList.add("connected");
-
-        await fetch("/api/save_wallet", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            initData: rawInitData,
-            address: connectedWallet,
-            fingerprint: currentFingerprint,
-            chain: wallet.account.chain
-          })
+    let tonConnectUI = null;
+    try {
+      if (window.TON_CONNECT_UI && typeof window.TON_CONNECT_UI.TonConnectUI === "function") {
+        tonConnectUI = new TON_CONNECT_UI.TonConnectUI({
+          manifestUrl: window.location.origin + '/tonconnect-manifest.json'
         });
-      } else {
-        connectedWallet = null;
-        document.getElementById("wallet-addr-text").innerText = currentLang === "ar" ? "اضغط لربط المحفظة مباشرة" : "Click to connect wallet";
-        const b = document.getElementById("wallet-badge-btn");
-        b.innerText = t.btnConnect;
-        b.classList.remove("connected");
+        tonConnectUI.onStatusChange(async (wallet) => {
+          const t = i18n[currentLang];
+          if (wallet) {
+            if (wallet.account.chain && String(wallet.account.chain) !== "-239") {
+              alert(currentLang === "ar"
+                ? "⚠️ تحذير: شبكة Testnet التجريبية غير مقبولة نهائياً! يرجى تحويل المحفظة إلى شبكة TON الرئيسية (Mainnet)."
+                : "⚠️ Error: Testnet is blocked! Please switch your wallet to Mainnet.");
+              tonConnectUI.disconnect();
+              return;
+            }
+
+            try {
+              connectedWallet = TON_CONNECT_UI.toUserFriendlyAddress(wallet.account.address);
+            } catch(e) {
+              connectedWallet = wallet.account.address;
+            }
+            document.getElementById("wallet-addr-text").innerText = connectedWallet.slice(0, 4) + '...' + connectedWallet.slice(-4);
+            const b = document.getElementById("wallet-badge-btn");
+            b.innerText = t.btnConnected;
+            b.classList.add("connected");
+
+            await fetch("/api/save_wallet", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                initData: rawInitData,
+                address: connectedWallet,
+                fingerprint: currentFingerprint,
+                chain: wallet.account.chain
+              })
+            });
+          } else {
+            connectedWallet = null;
+            document.getElementById("wallet-addr-text").innerText = currentLang === "ar" ? "اضغط لربط المحفظة مباشرة" : "Click to connect wallet";
+            const b = document.getElementById("wallet-badge-btn");
+            b.innerText = t.btnConnect;
+            b.classList.remove("connected");
+          }
+        });
       }
-    });
+    } catch (e) {
+      console.warn("TonConnect init warning:", e);
+    }
 
     function handleWalletClick() {
+      if (!tonConnectUI) {
+        alert(currentLang === "ar" ? "تعذر تهيئة TonConnect حالياً." : "TonConnect unavailable.");
+        return;
+      }
       if (tonConnectUI.connected) {
         tonConnectUI.disconnect();
       } else {
@@ -1236,7 +1257,7 @@ MINI_APP_HTML_TEMPLATE = """<!DOCTYPE html>
         const data = await res.json();
         alert(data.msg);
         if (data.ok) {
-          appOlk = data.olk_balance;
+          appOlk = Number(data.olk_balance ?? appOlk);
           document.getElementById("olk-bal-val").innerText = appOlk.toFixed(2) + " OLK";
           document.getElementById("promo-code-input").value = "";
         }
@@ -1247,7 +1268,7 @@ MINI_APP_HTML_TEMPLATE = """<!DOCTYPE html>
 
     async function loadData() {
       try {
-        const res = await fetch(`/api/get_user?initData=${encodeURIComponent(rawInitData)}&fp=${currentFingerprint}`);
+        const res = await fetch(`/api/get_user?initData=${encodeURIComponent(rawInitData)}&fp=${encodeURIComponent(currentFingerprint)}`);
         const data = await res.json();
 
         if (typeof data.referral_reward === "number") referralReward = data.referral_reward;
@@ -1275,12 +1296,12 @@ MINI_APP_HTML_TEMPLATE = """<!DOCTYPE html>
         }
 
         if (data.ok) {
-          appOlk = data.olk_balance;
-          appTon = data.ton_balance;
-          speed = data.mining_speed || 0.21;
-          minerLevel = data.miner_level || 1;
-          sessionStartTs = data.session_start_timestamp || 0;
-          sessionActive = data.session_active || false;
+          appOlk = Number(data.olk_balance ?? 0);
+          appTon = Number(data.ton_balance ?? 0);
+          speed = Number(data.mining_speed ?? 0.21);
+          minerLevel = Number(data.miner_level ?? 1);
+          sessionStartTs = Number(data.session_start_timestamp ?? 0);
+          sessionActive = Boolean(data.session_active);
 
           document.getElementById("olk-bal-val").innerText = appOlk.toFixed(2) + " OLK";
           document.getElementById("ton-bal-val").innerText = appTon.toFixed(4) + " TON";
@@ -1296,9 +1317,12 @@ MINI_APP_HTML_TEMPLATE = """<!DOCTYPE html>
           evaluateSessionState();
           loadTasks();
           loadReferralsData();
+        } else if (data.msg) {
+          document.getElementById("ad-status-msg").textContent = data.msg;
         }
       } catch (e) {
         console.error("Load failed", e);
+        document.getElementById("ad-status-msg").textContent = currentLang === "ar" ? "تعذر الاتصال بالسيرفر، أعد المحاولة." : "Network error, retry.";
       }
     }
 
@@ -1313,7 +1337,7 @@ MINI_APP_HTML_TEMPLATE = """<!DOCTYPE html>
           }
           const refBadgeVal = Number.isInteger(referralReward) ? String(referralReward) : referralReward.toFixed(2);
           document.getElementById("ref-count-val").innerText = data.total_count;
-          document.getElementById("ref-earned-val").innerText = (data.earned_olk || 0).toFixed(0) + " OLK";
+          document.getElementById("ref-earned-val").innerText = Number(data.earned_olk || 0).toFixed(0) + " OLK";
           document.getElementById("ref-list-count-text").innerText = `${data.total_count} ${currentLang === "ar" ? "أصدقاء" : "frens"}`;
 
           const listEl = document.getElementById("referred-users-list");
@@ -1359,7 +1383,7 @@ MINI_APP_HTML_TEMPLATE = """<!DOCTYPE html>
     function switchTasksSubtab(target, btn) {
       document.querySelectorAll(".tasks-subtab-btn").forEach(b => b.classList.remove("active"));
       document.querySelectorAll(".tasks-view-content").forEach(c => c.classList.remove("active"));
-      btn.classList.add("active");
+      if (btn) btn.classList.add("active");
       document.getElementById("subtab-" + target).classList.add("active");
     }
 
@@ -1449,7 +1473,6 @@ MINI_APP_HTML_TEMPLATE = """<!DOCTYPE html>
             botContainer.appendChild(div);
           });
         }
-
       } catch (e) {
         console.error("Tasks load failed", e);
       }
@@ -1529,13 +1552,13 @@ MINI_APP_HTML_TEMPLATE = """<!DOCTYPE html>
           });
           const data = await res.json();
           if (data.ok) {
-            appOlk = data.olk_balance;
+            appOlk = Number(data.olk_balance ?? appOlk);
             document.getElementById("olk-bal-val").innerText = appOlk.toFixed(2) + " OLK";
             sessionActive = false;
             sessionStartTs = 0;
             currentUnclaimed = 0;
             evaluateSessionState();
-            alert(`🎉 +${data.claimed.toFixed(4)} OLK! تم جمع الأرباح بنجاح.`);
+            alert(`🎉 +${Number(data.claimed || 0).toFixed(4)} OLK! تم جمع الأرباح بنجاح.`);
           } else {
             alert(data.msg || "Error");
             btn.disabled = false;
@@ -1554,7 +1577,7 @@ MINI_APP_HTML_TEMPLATE = """<!DOCTYPE html>
           const data = await res.json();
           if (data.ok) {
             sessionActive = true;
-            sessionStartTs = data.session_start_timestamp;
+            sessionStartTs = Number(data.session_start_timestamp || Math.floor(Date.now() / 1000));
             evaluateSessionState();
             alert(currentLang === "ar" ? "🚀 تم تشغيل جهاز التعدين بنجاح! يمكنك جمع الأرباح متى أردت." : "🚀 Mining started successfully! You can claim anytime.");
           } else {
@@ -1598,7 +1621,7 @@ MINI_APP_HTML_TEMPLATE = """<!DOCTYPE html>
           });
           const data = await res.json();
           if (data.ok) {
-            speed = data.mining_speed;
+            speed = Number(data.mining_speed ?? speed);
             document.getElementById("speed-display").innerText = speed.toFixed(2) + " TH/s";
             alert(currentLang === "ar"
               ? `🎉 تم الدفع بنجاح وترقية جهاز التعدين! السرعة الجديدة: ${speed.toFixed(2)} TH/s`
@@ -1638,8 +1661,8 @@ MINI_APP_HTML_TEMPLATE = """<!DOCTYPE html>
         });
         const data = await res.json();
         if (data.ok) {
-          appOlk = data.olk_balance;
-          speed = data.mining_speed;
+          appOlk = Number(data.olk_balance ?? appOlk);
+          speed = Number(data.mining_speed ?? speed);
           document.getElementById("olk-bal-val").innerText = appOlk.toFixed(2) + " OLK";
           document.getElementById("speed-display").innerText = speed.toFixed(2) + " TH/s";
           alert(currentLang === "ar"
@@ -1676,8 +1699,8 @@ MINI_APP_HTML_TEMPLATE = """<!DOCTYPE html>
       });
       const data = await res.json();
       if (data.ok) {
-        appOlk = data.olk_balance;
-        appTon = data.ton_balance;
+        appOlk = Number(data.olk_balance ?? appOlk);
+        appTon = Number(data.ton_balance ?? appTon);
         document.getElementById("olk-bal-val").innerText = appOlk.toFixed(2) + " OLK";
         document.getElementById("ton-bal-val").innerText = appTon.toFixed(4) + " TON";
         document.getElementById("swap-folk-input").value = "";
@@ -1720,7 +1743,7 @@ MINI_APP_HTML_TEMPLATE = """<!DOCTYPE html>
       });
       const data = await res.json();
       if (data.ok) {
-        appTon = data.remaining_ton;
+        appTon = Number(data.remaining_ton ?? appTon);
         document.getElementById("ton-bal-val").innerText = appTon.toFixed(4) + " TON";
         document.getElementById("withdraw-amt-input").value = "";
         document.getElementById("custom-memo-input").value = "";
@@ -1733,14 +1756,19 @@ MINI_APP_HTML_TEMPLATE = """<!DOCTYPE html>
     function switchTab(name, el) {
       document.querySelectorAll(".page-tab").forEach(t => t.classList.remove("active"));
       document.querySelectorAll(".nav-btn").forEach(b => b.classList.remove("active"));
-      document.getElementById("tab-" + name).classList.add("active");
+      const tabEl = document.getElementById("tab-" + name);
+      if (tabEl) tabEl.classList.add("active");
       if (el) el.classList.add("active");
-      if (tg?.HapticFeedback) tg.HapticFeedback.impactOccurred("light");
+      if (tg?.HapticFeedback) {
+        try { tg.HapticFeedback.impactOccurred("light"); } catch (e) {}
+      }
     }
 
     function copyInvite() {
       const link = `https://t.me/OlkaVip_bot?start=${userId}`;
-      navigator.clipboard.writeText(link);
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(link).catch(() => {});
+      }
       alert(currentLang === "ar" ? "✅ تم نسخ رابط الدعوة الخاص بك!" : "✅ Invite link copied!");
     }
 
@@ -1753,7 +1781,7 @@ MINI_APP_HTML_TEMPLATE = """<!DOCTYPE html>
       const data = await res.json();
       alert(data.msg);
       if (data.ok) {
-        appOlk += data.reward;
+        appOlk += Number(data.reward || 0);
         document.getElementById("olk-bal-val").innerText = appOlk.toFixed(2) + " OLK";
         loadTasks();
       }
@@ -1768,7 +1796,7 @@ MINI_APP_HTML_TEMPLATE = """<!DOCTYPE html>
       const data = await res.json();
       alert(data.msg);
       if (data.ok) {
-        appOlk += data.reward;
+        appOlk += Number(data.reward || 0);
         document.getElementById("olk-bal-val").innerText = appOlk.toFixed(2) + " OLK";
         loadTasks();
       }
@@ -1783,13 +1811,13 @@ MINI_APP_HTML_TEMPLATE = """<!DOCTYPE html>
       const data = await res.json();
       alert(data.msg);
       if (data.ok) {
-        appOlk += data.reward;
+        appOlk += Number(data.reward || 0);
         document.getElementById("olk-bal-val").innerText = appOlk.toFixed(2) + " OLK";
         loadTasks();
       }
     }
 
-    applyLanguage("ar");
+    applyLanguage(currentLang);
     loadData();
   </script>
 </body>
@@ -2089,7 +2117,6 @@ async def check_user_channel_subscribed(user_id: int) -> bool:
     return True
 
 async def api_ads_reward_webhook(request):
-    """يستقبل نداء Reward URL من AdsGram مع user_id=[userId]."""
     user_id_raw = str(request.query.get("user_id", "")).strip()
     if not user_id_raw.isdigit():
         return web.json_response({"ok": False, "error": "invalid user_id"}, status=400)
@@ -2107,7 +2134,6 @@ async def api_ads_reward_webhook(request):
     return web.json_response({"ok": True})
 
 async def api_ads_claim(request):
-    """يتحقق من initData ويمنح مكافأة الإعلان مرة واحدة بعد cooldown."""
     try:
         data = await request.json()
         tg_user = validate_telegram_data(data.get("initData", ""))
@@ -2435,7 +2461,7 @@ async def api_get_user(request):
         init_data = request.query.get("initData", "")
         tg_user = validate_telegram_data(init_data)
         if not tg_user:
-            return web.json_response({"ok": False, "banned": True, "ban_reason": "فتح التطبيق من متصفح خارجي أو VPN غير مصرح به"})
+            return web.json_response({"ok": False, "msg": "تعذر التحقق من جلسة تيليجرام، أعد فتح البوت."}, status=401)
 
         user_id = tg_user["id"]
         fp = str(request.query.get("fp", ""))
@@ -2487,7 +2513,8 @@ async def api_get_user(request):
                 })
 
             if row:
-                olk = row["olk_balance"]
+                olk = float(row["olk_balance"] or 0.0)
+                ton = float(row["ton_balance"] or 0.0)
                 if row["activated_miner"] == 0:
                     await conn.execute("UPDATE users SET activated_miner = 1, device_fingerprint = $1, ip_address = $2 WHERE user_id = $3",
                                        fp, client_ip, user_id)
@@ -2498,8 +2525,8 @@ async def api_get_user(request):
                     "need_sub": False,
                     "banned": False,
                     "olk_balance": olk,
-                    "ton_balance": row["ton_balance"],
-                    "mining_speed": row["mining_speed"] or DEFAULT_SPEED,
+                    "ton_balance": ton,
+                    "mining_speed": float(row["mining_speed"] or DEFAULT_SPEED),
                     "miner_level": row["miner_level"],
                     "saved_wallet": raw_to_user_friendly(row["saved_wallet"]),
                     "session_start_timestamp": row["session_start_timestamp"] or 0,
