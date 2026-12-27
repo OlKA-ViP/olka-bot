@@ -27,20 +27,13 @@ DATABASE_URL = os.getenv(
     "postgresql://neondb_owner:npg_jXBYdNn58Kqc@ep-summer-cloud-b4hfhejx-pooler.c-6.us-east-2.aws.neon.tech/neondb?sslmode=require"
 )
 
-# القناة الإجبارية وقناة الإثباتات الموحدة (يمكن ضبط PROOFS_CHANNEL_ID بـ -100... عبر متغيرات البيئة)
-MANDATORY_CHANNEL = os.getenv("MANDATORY_CHANNEL", "@LOK_DI")
-MANDATORY_CHANNEL_LINK = os.getenv("MANDATORY_CHANNEL_LINK", "https://t.me/LOK_DI")
-
-PROOFS_CHANNEL = os.getenv("PROOFS_CHANNEL_ID", MANDATORY_CHANNEL)
-PROOFS_CHANNEL_LINK = MANDATORY_CHANNEL_LINK
-
-REQUIRED_CHANNELS = [
-    (PROOFS_CHANNEL, PROOFS_CHANNEL_LINK),
-]
+# قيم ابتدائية تُستخدم فقط لتهيئة الجدول إذا كان فارغاً؛ التحكم الفعلي من لوحة الأدمن
+INITIAL_MANDATORY_CHANNEL = os.getenv("MANDATORY_CHANNEL", "@LOK_DI")
+INITIAL_MANDATORY_CHANNEL_LINK = os.getenv("MANDATORY_CHANNEL_LINK", "https://t.me/LOK_DI")
+PROOFS_CHANNEL = os.getenv("PROOFS_CHANNEL_ID", INITIAL_MANDATORY_CHANNEL)
 
 PROJECT_TON_WALLET = "UQCPP2tjnAodTy0eCS-LDGzeG6ss5fTmpMICSk1fiQ_peYKi"
 
-# نسبة التحويل المعتمدة والقيم الافتراضية (تُحدّث ديناميكياً من system_settings)
 CONVERSION_RATE = 13000
 DEFAULT_MIN_WITHDRAW_TON = 0.05
 DEFAULT_REFERRAL_REWARD = 60.0
@@ -165,6 +158,10 @@ class EditTaskStates(StatesGroup):
 class AdminEconomyStates(StatesGroup):
     waiting_referral_reward = State()
     waiting_min_withdraw = State()
+
+class ForceChannelStates(StatesGroup):
+    waiting_for_chat_id = State()
+    waiting_for_link = State()
 
 MINI_APP_HTML_TEMPLATE = """<!DOCTYPE html>
 <html lang="ar" dir="rtl" id="html-root">
@@ -579,12 +576,11 @@ MINI_APP_HTML_TEMPLATE = """<!DOCTYPE html>
   <div id="channel-lock-overlay">
     <i class="fa-brands fa-telegram" style="font-size:65px; color:var(--cyan-neon); margin-bottom:16px;"></i>
     <h2 style="color:#ffffff; margin-bottom:8px;" id="t-lock-title">📢 خطوة أخيرة للتفعيل!</h2>
-    <p style="font-size:13px; color:#cbd5e1; line-height:1.6; margin-bottom:16px;" id="t-lock-desc">
+    <p style="font-size:13px; color:#cbd5e1; line-height:1.6; margin-bottom:12px;" id="t-lock-desc">
       لتفعيل محطة التعدين السحابية، يجب الانضمام إلى القناة الإجبارية:
-      <br><strong style="color:var(--cyan-neon);">MANDATORY_CHANNEL_PLACEHOLDER</strong>
     </p>
+    <div id="force-channels-list" style="display:flex; flex-direction:column; gap:8px; width:100%; max-width:280px; margin-bottom:8px;"></div>
     <div style="display:flex; flex-direction:column; gap:8px; width:100%; max-width:280px;">
-      <button class="btn-main-action" style="margin-top:0;" onclick="window.open('MANDATORY_LINK_PLACEHOLDER', '_blank')" id="t-lock-join-mandatory">انضم للقناة الإجبارية</button>
       <button class="btn-main-action claim-state" style="margin-top:6px;" onclick="loadData()" id="t-lock-verify">تحقق وتفعيل الآن</button>
     </div>
   </div>
@@ -1047,7 +1043,6 @@ MINI_APP_HTML_TEMPLATE = """<!DOCTYPE html>
       document.getElementById("t-nav-frens").innerText = t.navFrens;
       document.getElementById("t-nav-tasks").innerText = t.navTasks;
       document.getElementById("t-lock-title").innerText = t.lockTitle;
-      document.getElementById("t-lock-join-mandatory").innerText = t.lockJoinMandatory;
       document.getElementById("t-lock-verify").innerText = t.lockVerify;
       document.getElementById("t-banned-title").innerText = t.bannedTitle;
 
@@ -1057,6 +1052,27 @@ MINI_APP_HTML_TEMPLATE = """<!DOCTYPE html>
 
     function toggleLanguage() {
       applyLanguage(currentLang === "ar" ? "en" : "ar");
+    }
+
+    async function renderForceChannels() {
+      const listEl = document.getElementById("force-channels-list");
+      const t = i18n[currentLang];
+      try {
+        const res = await fetch("/api/force_channels");
+        const data = await res.json();
+        const channels = data.channels || [];
+        listEl.innerHTML = "";
+        channels.forEach((ch) => {
+          const btn = document.createElement("button");
+          btn.className = "btn-main-action";
+          btn.style.marginTop = "0";
+          btn.innerText = `${t.lockJoinMandatory} (${ch.chat_id})`;
+          btn.onclick = () => window.open(ch.link, "_blank");
+          listEl.appendChild(btn);
+        });
+      } catch (e) {
+        listEl.innerHTML = "";
+      }
     }
 
     let appOlk = 0.0;
@@ -1177,6 +1193,7 @@ MINI_APP_HTML_TEMPLATE = """<!DOCTYPE html>
           return;
         }
         if (data.need_sub) {
+          await renderForceChannels();
           document.getElementById("channel-lock-overlay").style.display = "flex";
           return;
         } else {
@@ -1705,12 +1722,7 @@ MINI_APP_HTML_TEMPLATE = """<!DOCTYPE html>
 </html>
 """
 
-MINI_APP_HTML = (
-    MINI_APP_HTML_TEMPLATE
-    .replace("PROJECT_TON_WALLET_PLACEHOLDER", PROJECT_TON_WALLET)
-    .replace("MANDATORY_CHANNEL_PLACEHOLDER", html.escape(MANDATORY_CHANNEL))
-    .replace("MANDATORY_LINK_PLACEHOLDER", MANDATORY_CHANNEL_LINK)
-)
+MINI_APP_HTML = MINI_APP_HTML_TEMPLATE.replace("PROJECT_TON_WALLET_PLACEHOLDER", PROJECT_TON_WALLET)
 
 TON_MANIFEST = {
     "url": WEBAPP_URL,
@@ -1745,6 +1757,23 @@ async def init_db():
             ('min_withdraw_ton', $2)
         ON CONFLICT (key) DO NOTHING;
         """, str(DEFAULT_REFERRAL_REWARD), str(DEFAULT_MIN_WITHDRAW_TON))
+
+        await conn.execute("""
+        CREATE TABLE IF NOT EXISTS force_channels (
+            id SERIAL PRIMARY KEY,
+            chat_id TEXT UNIQUE NOT NULL,
+            link TEXT NOT NULL,
+            created_at BIGINT DEFAULT 0
+        );
+        """)
+
+        existing_fc = await conn.fetchval("SELECT COUNT(*) FROM force_channels")
+        if existing_fc == 0 and INITIAL_MANDATORY_CHANNEL:
+            await conn.execute("""
+                INSERT INTO force_channels (chat_id, link, created_at)
+                VALUES ($1, $2, $3)
+                ON CONFLICT (chat_id) DO NOTHING
+            """, INITIAL_MANDATORY_CHANNEL, INITIAL_MANDATORY_CHANNEL_LINK, int(time.time()))
 
         await conn.execute("""
         CREATE TABLE IF NOT EXISTS users (
@@ -1870,6 +1899,11 @@ async def init_db():
         END $$;
         """)
 
+async def get_force_channels():
+    async with db_pool.acquire() as conn:
+        rows = await conn.fetch("SELECT id, chat_id, link FROM force_channels ORDER BY id ASC")
+        return [dict(r) for r in rows]
+
 async def get_setting_float(key: str, default: float) -> float:
     async with db_pool.acquire() as conn:
         val = await conn.fetchval("SELECT value FROM system_settings WHERE key = $1", key)
@@ -1951,8 +1985,11 @@ async def check_multi_account_fraud(conn, user_id: int, fp: str, ip: str, wallet
     return False, ""
 
 async def check_user_channel_subscribed(user_id: int) -> bool:
-    for ch_id, _ in REQUIRED_CHANNELS:
-        target = _parse_chat_target(ch_id)
+    channels = await get_force_channels()
+    if not channels:
+        return True
+    for ch in channels:
+        target = _parse_chat_target(ch["chat_id"])
         try:
             member = await bot.get_chat_member(chat_id=target, user_id=user_id)
             if member.status in ["left", "kicked"]:
@@ -2051,6 +2088,10 @@ async def on_user_leave_chat(event: ChatMemberUpdated):
 
 async def api_manifest(request):
     return web.json_response(TON_MANIFEST)
+
+async def api_force_channels(request):
+    channels = await get_force_channels()
+    return web.json_response({"ok": True, "channels": channels})
 
 async def api_save_wallet(request):
     try:
@@ -2748,6 +2789,7 @@ async def build_main_admin_keyboard(perms):
         min_w = await get_min_withdraw_ton()
         m_btn_text = "🔴 وضع الصيانة: مفعل (اضغط للإلغاء)" if m_active else "🟢 وضع الصيانة: معطل (اضغط للتفعيل)"
         buttons.append([InlineKeyboardButton(text=m_btn_text, callback_data="adm_toggle_maint")])
+        buttons.append([InlineKeyboardButton(text="🔒 إدارة القنوات الإجبارية (إضافة/حذف)", callback_data="adm_force_channels")])
         buttons.append([
             InlineKeyboardButton(text=f"🎁 ربح الإحالة: {ref_rew:g} OLK", callback_data="adm_set_referral_start"),
             InlineKeyboardButton(text=f"💸 حد السحب: {min_w:g} TON", callback_data="adm_set_min_withdraw_start")
@@ -2773,6 +2815,69 @@ async def build_main_admin_keyboard(perms):
         buttons.append([InlineKeyboardButton(text="👑 إدارة المشرفين والصلاحيات (خاص بالرئيس)", callback_data="adm_manage_admins")])
     buttons.append([InlineKeyboardButton(text="🔙 العودة لقائمة البوت", callback_data="adm_back_to_start")])
     return InlineKeyboardMarkup(inline_keyboard=buttons)
+
+@dp.callback_query(F.data == "adm_force_channels")
+async def cb_force_channels(callback: CallbackQuery):
+    if callback.from_user.id != SUPER_ADMIN_ID:
+        await callback.answer("⛔ هذا الإجراء خاص بالرئيس الأعلى فقط!", show_alert=True)
+        return
+    await callback.answer()
+    channels = await get_force_channels()
+    text = "🔒 <b>إدارة القنوات الإجبارية:</b>\n\n"
+    buttons = [[InlineKeyboardButton(text="➕ إضافة قناة إجبارية", callback_data="adm_add_force_channel")]]
+    if not channels:
+        text += "لا توجد قنوات إجبارية مفعّلة حالياً (الدخول مفتوح)."
+    else:
+        for ch in channels:
+            text += f"• <code>{html.escape(ch['chat_id'])}</code> — {html.escape(ch['link'])}\n"
+            buttons.append([InlineKeyboardButton(text=f"🗑️ حذف {ch['chat_id']}", callback_data=f"adm_del_force_channel_{ch['id']}")])
+    buttons.append([InlineKeyboardButton(text="🔙 العودة للوحة التحكم", callback_data="adm_home")])
+    await callback.message.edit_text(text, parse_mode="HTML", reply_markup=InlineKeyboardMarkup(inline_keyboard=buttons))
+
+@dp.callback_query(F.data == "adm_add_force_channel")
+async def cb_add_force_channel(callback: CallbackQuery, state: FSMContext):
+    if callback.from_user.id != SUPER_ADMIN_ID:
+        await callback.answer("⛔ هذا الإجراء خاص بالرئيس الأعلى فقط!", show_alert=True)
+        return
+    await callback.answer()
+    await callback.message.answer("📢 أرسل **معرّف القناة** (مثال: `@channel_name` أو `-1001234567890`):", parse_mode="Markdown")
+    await state.set_state(ForceChannelStates.waiting_for_chat_id)
+
+@dp.message(ForceChannelStates.waiting_for_chat_id)
+async def state_force_channel_id(message: Message, state: FSMContext):
+    chat_id = message.text.strip()
+    if not chat_id:
+        await message.answer("❌ يرجى إدخال معرّف قناة صالح:")
+        return
+    await state.update_data(chat_id=chat_id)
+    await message.answer("🔗 أرسل **رابط القناة** (مثال: `https://t.me/channel_name`):", parse_mode="Markdown")
+    await state.set_state(ForceChannelStates.waiting_for_link)
+
+@dp.message(ForceChannelStates.waiting_for_link)
+async def state_force_channel_link(message: Message, state: FSMContext):
+    link = message.text.strip()
+    data = await state.get_data()
+    await state.clear()
+    chat_id = data["chat_id"]
+    async with db_pool.acquire() as conn:
+        await conn.execute("""
+            INSERT INTO force_channels (chat_id, link, created_at)
+            VALUES ($1, $2, $3)
+            ON CONFLICT (chat_id) DO UPDATE SET link = EXCLUDED.link
+        """, chat_id, link, int(time.time()))
+    kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🔙 العودة للقنوات الإجبارية", callback_data="adm_force_channels")]])
+    await message.answer(f"✅ تمت إضافة/تحديث القناة الإجبارية: <code>{html.escape(chat_id)}</code>", parse_mode="HTML", reply_markup=kb)
+
+@dp.callback_query(F.data.startswith("adm_del_force_channel_"))
+async def cb_del_force_channel(callback: CallbackQuery):
+    if callback.from_user.id != SUPER_ADMIN_ID:
+        await callback.answer("⛔ هذا الإجراء خاص بالرئيس الأعلى فقط!", show_alert=True)
+        return
+    ch_id = int(callback.data.split("_")[-1])
+    async with db_pool.acquire() as conn:
+        await conn.execute("DELETE FROM force_channels WHERE id = $1", ch_id)
+    await callback.answer("🗑️ تم حذف القناة الإجبارية!", show_alert=True)
+    await cb_force_channels(callback)
 
 async def render_admin_perms_keyboard(target_id: int):
     async with db_pool.acquire() as conn:
@@ -3928,7 +4033,8 @@ async def approve_withdraw(callback: CallbackQuery):
         [InlineKeyboardButton(text="⚡ ابدأ التعدين الآن", url="https://t.me/OlkaVip_bot")]
     ])
 
-    proof_target = _parse_chat_target(PROOFS_CHANNEL)
+    force_chs = await get_force_channels()
+    proof_target = _parse_chat_target(force_chs[0]["chat_id"]) if force_chs else _parse_chat_target(PROOFS_CHANNEL)
     proof_posted = False
     proof_err_text = ""
 
@@ -4049,6 +4155,7 @@ async def main():
     app = web.Application()
     app.router.add_get("/", web_handler)
     app.router.add_get("/tonconnect-manifest.json", api_manifest)
+    app.router.add_get("/api/force_channels", api_force_channels)
     app.router.add_get("/api/get_user", api_get_user)
     app.router.add_get("/api/get_tasks", api_get_tasks)
     app.router.add_get("/api/get_referrals", api_get_referrals)
