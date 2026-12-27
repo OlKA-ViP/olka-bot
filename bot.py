@@ -27,23 +27,15 @@ DATABASE_URL = os.getenv(
     "postgresql://neondb_owner:npg_jXBYdNn58Kqc@ep-summer-cloud-b4hfhejx-pooler.c-6.us-east-2.aws.neon.tech/neondb?sslmode=require"
 )
 
-# قنوات المنظومة
-SPONSOR_CHANNEL = "@OLKVIP"
-SPONSOR_CHANNEL_LINK = "https://t.me/OLKVIP"
+# القناة الإجبارية وقناة الإثباتات الموحدة (يمكن ضبط PROOFS_CHANNEL_ID بـ -100... عبر متغيرات البيئة)
+MANDATORY_CHANNEL = os.getenv("MANDATORY_CHANNEL", "@LOK_DI")
+MANDATORY_CHANNEL_LINK = os.getenv("MANDATORY_CHANNEL_LINK", "https://t.me/LOK_DI")
 
-PROOFS_CHANNEL = "@LOK_DI"
-PROOFS_CHANNEL_LINK = "https://t.me/LOK_DI"
-
-EXTRA_CHANNEL_1 = "@kannelt"
-EXTRA_CHANNEL_1_LINK = "https://t.me/kannelt"
-
-EXTRA_BOT_OR_CHANNEL = "@OLK_chbot"
-EXTRA_BOT_OR_CHANNEL_LINK = "https://t.me/OLK_chbot"
+PROOFS_CHANNEL = os.getenv("PROOFS_CHANNEL_ID", MANDATORY_CHANNEL)
+PROOFS_CHANNEL_LINK = MANDATORY_CHANNEL_LINK
 
 REQUIRED_CHANNELS = [
-    (SPONSOR_CHANNEL, SPONSOR_CHANNEL_LINK),
     (PROOFS_CHANNEL, PROOFS_CHANNEL_LINK),
-    (EXTRA_CHANNEL_1, EXTRA_CHANNEL_1_LINK),
 ]
 
 PROJECT_TON_WALLET = "UQCPP2tjnAodTy0eCS-LDGzeG6ss5fTmpMICSk1fiQ_peYKi"
@@ -89,11 +81,11 @@ def validate_telegram_data(init_data: str) -> dict | None:
         if "hash" not in parsed_data:
             return None
         received_hash = parsed_data.pop("hash")
-        
+
         data_check_string = "\n".join(f"{k}={v}" for k, v in sorted(parsed_data.items()))
         secret_key = hmac.new(b"WebAppData", BOT_TOKEN.encode(), hashlib.sha256).digest()
         calculated_hash = hmac.new(secret_key, data_check_string.encode(), hashlib.sha256).hexdigest()
-        
+
         if calculated_hash == received_hash:
             user_obj = json.loads(parsed_data.get("user", "{}"))
             return user_obj
@@ -174,7 +166,7 @@ class AdminEconomyStates(StatesGroup):
     waiting_referral_reward = State()
     waiting_min_withdraw = State()
 
-MINI_APP_HTML = """<!DOCTYPE html>
+MINI_APP_HTML_TEMPLATE = """<!DOCTYPE html>
 <html lang="ar" dir="rtl" id="html-root">
 <head>
   <meta charset="UTF-8">
@@ -588,17 +580,11 @@ MINI_APP_HTML = """<!DOCTYPE html>
     <i class="fa-brands fa-telegram" style="font-size:65px; color:var(--cyan-neon); margin-bottom:16px;"></i>
     <h2 style="color:#ffffff; margin-bottom:8px;" id="t-lock-title">📢 خطوة أخيرة للتفعيل!</h2>
     <p style="font-size:13px; color:#cbd5e1; line-height:1.6; margin-bottom:16px;" id="t-lock-desc">
-      لتفعيل محطة التعدين السحابية، يجب الانضمام إلى القنوات التالية:
-      <br><strong style="color:var(--gold-neon);">@OLKVIP</strong> (القناة الرسمية)
-      <br><strong style="color:var(--cyan-neon);">@LOK_DI</strong> (قناة الإثباتات)
-      <br><strong style="color:var(--green-neon);">@kannelt</strong> (قناة المنظومة)
-      <br><strong style="color:#f472b6;">@OLK_chbot</strong> (البوت الرسمي)
+      لتفعيل محطة التعدين السحابية، يجب الانضمام إلى القناة الإجبارية:
+      <br><strong style="color:var(--cyan-neon);">MANDATORY_CHANNEL_PLACEHOLDER</strong>
     </p>
     <div style="display:flex; flex-direction:column; gap:8px; width:100%; max-width:280px;">
-      <button class="btn-main-action" style="margin-top:0;" onclick="window.open('https://t.me/OLKVIP', '_blank')" id="t-lock-join-1">📢 انضم للقناة الرسمية</button>
-      <button class="btn-main-action" style="margin-top:0; background:linear-gradient(135deg, #0369a1, #0284c7);" onclick="window.open('https://t.me/LOK_DI', '_blank')" id="t-lock-join-2">🧾 انضم لقناة الإثباتات</button>
-      <button class="btn-main-action" style="margin-top:0; background:linear-gradient(135deg, #059669, #10b981);" onclick="window.open('https://t.me/kannelt', '_blank')" id="t-lock-join-3">📣 انضم للقناة الإضافية</button>
-      <button class="btn-main-action" style="margin-top:0; background:linear-gradient(135deg, #be185d, #ec4899);" onclick="window.open('https://t.me/OLK_chbot', '_blank')" id="t-lock-join-4">🤖 ادخل للبوت المساند</button>
+      <button class="btn-main-action" style="margin-top:0;" onclick="window.open('MANDATORY_LINK_PLACEHOLDER', '_blank')" id="t-lock-join-mandatory">انضم للقناة الإجبارية</button>
       <button class="btn-main-action claim-state" style="margin-top:6px;" onclick="loadData()" id="t-lock-verify">تحقق وتفعيل الآن</button>
     </div>
   </div>
@@ -745,9 +731,9 @@ MINI_APP_HTML = """<!DOCTYPE html>
           <strong style="color:var(--green-neon); font-size:13px;" id="swap-preview">0.0000 TON</strong>
         </div>
         <button class="btn-main-action claim-state" style="margin-top:2px;" onclick="executeSwap()" id="t-btn-swap">تحويل الآن إلى رصيد TON</button>
-        
+
         <hr style="border:0; border-top:1px solid var(--card-border); margin:4px 0;">
-        
+
         <div style="font-weight:bold; color:var(--cyan-neon); font-size:14px;">
           <i class="fa-solid fa-money-bill-transfer"></i> <span id="t-withdraw-title">سحب TON إلى محفظتك</span>
         </div>
@@ -784,7 +770,7 @@ MINI_APP_HTML = """<!DOCTYPE html>
       <div class="card-panel">
         <div style="font-weight:bold; color:var(--cyan-neon); font-size:14px;"><i class="fa-solid fa-users"></i> <span id="t-frens-title">شبكة التعدين التشاركية</span></div>
         <div style="font-size:12px; color:#cbd5e1; line-height:1.6;" id="t-frens-desc">
-          شارك رابط جهازك واحصل على <strong>60 OLK</strong> فور قيام صديقك بالاشتراك في القنوات وتشغيل أول جلسة تعدين!
+          شارك رابط جهازك واحصل على <strong>60 OLK</strong> فور قيام صديقك بالاشتراك في القناة الإجبارية وتشغيل أول جلسة تعدين!
         </div>
 
         <button class="btn-main-action" onclick="copyInvite()"><i class="fa-solid fa-copy"></i> <span id="t-btn-copy-invite">نسخ رابط الدعوة الخاص بي</span></button>
@@ -934,7 +920,7 @@ MINI_APP_HTML = """<!DOCTYPE html>
         minWithdraw: "الحد الأدنى:",
         btnWithdraw: "سحب TON",
         frensTitle: "شبكة التعدين التشاركية",
-        frensDesc: "شارك رابط جهازك واحصل على {REF} OLK فور قيام صديقك بالاشتراك في القنوات وتشغيل أول جلسة تعدين!",
+        frensDesc: "شارك رابط جهازك واحصل على {REF} OLK فور قيام صديقك بالاشتراك في القناة الإجبارية وتشغيل أول جلسة تعدين!",
         btnCopyInvite: "نسخ رابط الدعوة الخاص بي",
         totalInvitesLbl: "إجمالي الإحالات",
         totalRefEarningsLbl: "أرباح الإحالات",
@@ -959,9 +945,7 @@ MINI_APP_HTML = """<!DOCTYPE html>
         btnStartBot: "دخول البوت",
         btnDone: "مكتملة ✅",
         lockTitle: "📢 خطوة أخيرة للتفعيل!",
-        lockDesc: "لتفعيل محطة التعدين السحابية، يجب الانضمام إلى القناتين الرسمية والإثباتات:",
-        lockJoin1: "📢 انضم للقناة الرسمية",
-        lockJoin2: "🧾 انضم لقناة الإثباتات",
+        lockJoinMandatory: "انضم للقناة الإجبارية",
         lockVerify: "تحقق وتفعيل الآن",
         bannedTitle: "⛔ تم حظر هذا الحساب!"
       },
@@ -989,7 +973,7 @@ MINI_APP_HTML = """<!DOCTYPE html>
         minWithdraw: "Minimum:",
         btnWithdraw: "Withdraw TON",
         frensTitle: "Collaborative Mining Network",
-        frensDesc: "Share your referral link and get {REF} OLK once your invited friend joins the channels and runs their first session!",
+        frensDesc: "Share your referral link and get {REF} OLK once your invited friend joins the mandatory channel and runs their first session!",
         btnCopyInvite: "Copy My Invite Link",
         totalInvitesLbl: "Total Invites",
         totalRefEarningsLbl: "Referral Earnings",
@@ -1014,9 +998,7 @@ MINI_APP_HTML = """<!DOCTYPE html>
         btnStartBot: "Open Bot",
         btnDone: "Completed ✅",
         lockTitle: "📢 One Last Step!",
-        lockDesc: "To activate the mining node, you must join both the official and proofs channels:",
-        lockJoin1: "📢 Join Official Channel",
-        lockJoin2: "🧾 Join Proofs Channel",
+        lockJoinMandatory: "Join Mandatory Channel",
         lockVerify: "Verify & Activate",
         bannedTitle: "⛔ Account Suspended!"
       }
@@ -1065,8 +1047,7 @@ MINI_APP_HTML = """<!DOCTYPE html>
       document.getElementById("t-nav-frens").innerText = t.navFrens;
       document.getElementById("t-nav-tasks").innerText = t.navTasks;
       document.getElementById("t-lock-title").innerText = t.lockTitle;
-      document.getElementById("t-lock-join-1").innerText = t.lockJoin1;
-      document.getElementById("t-lock-join-2").innerText = t.lockJoin2;
+      document.getElementById("t-lock-join-mandatory").innerText = t.lockJoinMandatory;
       document.getElementById("t-lock-verify").innerText = t.lockVerify;
       document.getElementById("t-banned-title").innerText = t.bannedTitle;
 
@@ -1098,8 +1079,8 @@ MINI_APP_HTML = """<!DOCTYPE html>
       const t = i18n[currentLang];
       if (wallet) {
         if (wallet.account.chain && String(wallet.account.chain) !== "-239") {
-          alert(currentLang === "ar" 
-            ? "⚠️ تحذير: شبكة Testnet التجريبية غير مقبولة نهائياً! يرجى تحويل المحفظة إلى شبكة TON الرئيسية (Mainnet)." 
+          alert(currentLang === "ar"
+            ? "⚠️ تحذير: شبكة Testnet التجريبية غير مقبولة نهائياً! يرجى تحويل المحفظة إلى شبكة TON الرئيسية (Mainnet)."
             : "⚠️ Error: Testnet is blocked! Please switch your wallet to Mainnet.");
           tonConnectUI.disconnect();
           return;
@@ -1118,9 +1099,9 @@ MINI_APP_HTML = """<!DOCTYPE html>
         await fetch("/api/save_wallet", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ 
+          body: JSON.stringify({
             initData: rawInitData,
-            address: connectedWallet, 
+            address: connectedWallet,
             fingerprint: currentFingerprint,
             chain: wallet.account.chain
           })
@@ -1262,7 +1243,7 @@ MINI_APP_HTML = """<!DOCTYPE html>
             row.style.borderRadius = "10px";
             row.style.padding = "8px 12px";
 
-            const statusBadge = ref.is_active 
+            const statusBadge = ref.is_active
               ? `<span style="color:var(--green-neon); font-size:11px; font-weight:800;">+${refBadgeVal} OLK ✅</span>`
               : `<span style="color:#eab308; font-size:11px; font-weight:700;">${currentLang === "ar" ? "قيد التفعيل" : "Pending"} ⏳</span>`;
 
@@ -1296,7 +1277,7 @@ MINI_APP_HTML = """<!DOCTYPE html>
         const t = i18n[currentLang];
         const res = await fetch(`/api/get_tasks?initData=${encodeURIComponent(rawInitData)}`);
         const data = await res.json();
-        
+
         const container = document.getElementById("dynamic-tasks-list");
         container.innerHTML = "";
         if (!data.tasks || data.tasks.length === 0) {
@@ -1314,7 +1295,7 @@ MINI_APP_HTML = """<!DOCTYPE html>
               </div>
               <div style="display:flex; gap:6px;">
                 <button class="btn-buy-plan" onclick="window.open('${task.link}', '_blank')">${t.btnJoin}</button>
-                ${isDone 
+                ${isDone
                   ? `<button class="btn-buy-plan" style="background:#475569; cursor:default;" disabled>${t.btnDone}</button>`
                   : `<button class="btn-buy-plan" style="background:#10b981;" onclick="verifyTask(${task.id})">${t.btnVerify}</button>`
                 }
@@ -1341,7 +1322,7 @@ MINI_APP_HTML = """<!DOCTYPE html>
               </div>
               <div style="display:flex; gap:6px;">
                 <button class="btn-buy-plan" onclick="window.open('${task.link}', '_blank')">${t.btnJoin}</button>
-                ${isDone 
+                ${isDone
                   ? `<button class="btn-buy-plan" style="background:#475569; cursor:default;" disabled>${t.btnDone}</button>`
                   : `<button class="btn-buy-plan" style="background:#10b981;" onclick="verifyGroupTask(${task.id})">${t.btnVerify}</button>`
                 }
@@ -1368,7 +1349,7 @@ MINI_APP_HTML = """<!DOCTYPE html>
               </div>
               <div style="display:flex; gap:6px;">
                 <button class="btn-buy-plan" onclick="window.open('${task.link}', '_blank')">${t.btnStartBot}</button>
-                ${isDone 
+                ${isDone
                   ? `<button class="btn-buy-plan" style="background:#475569; cursor:default;" disabled>${t.btnDone}</button>`
                   : `<button class="btn-buy-plan" style="background:#0284c7;" onclick="verifyBotTask(${task.id})">${t.btnClaimReward}</button>`
                 }
@@ -1528,8 +1509,8 @@ MINI_APP_HTML = """<!DOCTYPE html>
           if (data.ok) {
             speed = data.mining_speed;
             document.getElementById("speed-display").innerText = speed.toFixed(2) + " TH/s";
-            alert(currentLang === "ar" 
-              ? `🎉 تم الدفع بنجاح وترقية جهاز التعدين! السرعة الجديدة: ${speed.toFixed(2)} TH/s` 
+            alert(currentLang === "ar"
+              ? `🎉 تم الدفع بنجاح وترقية جهاز التعدين! السرعة الجديدة: ${speed.toFixed(2)} TH/s`
               : `🎉 Payment successful! New speed: ${speed.toFixed(2)} TH/s`);
           } else {
             alert(data.msg || "حدث خطأ أثناء حفظ الترقية");
@@ -1542,13 +1523,13 @@ MINI_APP_HTML = """<!DOCTYPE html>
 
     async function purchasePlanWithOlk(costOlk, speedGain) {
       if (appOlk < costOlk) {
-        alert(currentLang === "ar" 
-          ? `⚠️ رصيدك من OLK غير كافٍ! يلزمك ${costOlk.toLocaleString()} OLK للمتابعة.` 
+        alert(currentLang === "ar"
+          ? `⚠️ رصيدك من OLK غير كافٍ! يلزمك ${costOlk.toLocaleString()} OLK للمتابعة.`
           : `⚠️ Insufficient OLK balance! You need ${costOlk.toLocaleString()} OLK.`);
         return;
       }
 
-      const confirmMsg = currentLang === "ar" 
+      const confirmMsg = currentLang === "ar"
         ? `هل تريد ترقية الجهاز بمقدار +${speedGain} TH/s مقابل ${costOlk.toLocaleString()} OLK؟`
         : `Upgrade rig by +${speedGain} TH/s for ${costOlk.toLocaleString()} OLK?`;
 
@@ -1570,8 +1551,8 @@ MINI_APP_HTML = """<!DOCTYPE html>
           speed = data.mining_speed;
           document.getElementById("olk-bal-val").innerText = appOlk.toFixed(2) + " OLK";
           document.getElementById("speed-display").innerText = speed.toFixed(2) + " TH/s";
-          alert(currentLang === "ar" 
-            ? `🎉 تم خصم ${costOlk.toLocaleString()} OLK وترقية جهاز التعدين بنجاح! السرعة الآن: ${speed.toFixed(2)} TH/s` 
+          alert(currentLang === "ar"
+            ? `🎉 تم خصم ${costOlk.toLocaleString()} OLK وترقية جهاز التعدين بنجاح! السرعة الآن: ${speed.toFixed(2)} TH/s`
             : `🎉 Upgraded successfully! Current speed: ${speed.toFixed(2)} TH/s`);
         } else {
           alert(data.msg || "حدث خطأ أثناء الترقية");
@@ -1638,12 +1619,12 @@ MINI_APP_HTML = """<!DOCTYPE html>
       const res = await fetch("/api/withdraw", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ 
-          initData: rawInitData, 
-          address: destWallet, 
+        body: JSON.stringify({
+          initData: rawInitData,
+          address: destWallet,
           memo: memoVal,
-          amount_ton: amt, 
-          fingerprint: currentFingerprint 
+          amount_ton: amt,
+          fingerprint: currentFingerprint
         })
       });
       const data = await res.json();
@@ -1722,7 +1703,14 @@ MINI_APP_HTML = """<!DOCTYPE html>
   </script>
 </body>
 </html>
-""".replace("PROJECT_TON_WALLET_PLACEHOLDER", PROJECT_TON_WALLET)
+"""
+
+MINI_APP_HTML = (
+    MINI_APP_HTML_TEMPLATE
+    .replace("PROJECT_TON_WALLET_PLACEHOLDER", PROJECT_TON_WALLET)
+    .replace("MANDATORY_CHANNEL_PLACEHOLDER", html.escape(MANDATORY_CHANNEL))
+    .replace("MANDATORY_LINK_PLACEHOLDER", MANDATORY_CHANNEL_LINK)
+)
 
 TON_MANIFEST = {
     "url": WEBAPP_URL,
@@ -1731,6 +1719,12 @@ TON_MANIFEST = {
     "termsOfUseUrl": WEBAPP_URL,
     "privacyPolicyUrl": WEBAPP_URL
 }
+
+def _parse_chat_target(val: str):
+    s = str(val).strip()
+    if s.lstrip("-").isdigit():
+        return int(s)
+    return s
 
 async def init_db():
     global db_pool
@@ -1958,12 +1952,14 @@ async def check_multi_account_fraud(conn, user_id: int, fp: str, ip: str, wallet
 
 async def check_user_channel_subscribed(user_id: int) -> bool:
     for ch_id, _ in REQUIRED_CHANNELS:
+        target = _parse_chat_target(ch_id)
         try:
-            member = await bot.get_chat_member(chat_id=ch_id, user_id=user_id)
+            member = await bot.get_chat_member(chat_id=target, user_id=user_id)
             if member.status in ["left", "kicked"]:
                 return False
-        except Exception:
-            pass
+        except Exception as e:
+            print(f"[SUB CHECK ERROR] chat={target} user={user_id}: {e}")
+            return False
     return True
 
 @dp.chat_member()
@@ -2066,7 +2062,7 @@ async def api_save_wallet(request):
         user_id = tg_user["id"]
         address = str(data.get("address", "")).strip()
         chain = str(data.get("chain", "-239"))
-        
+
         if chain != "-239":
             return web.json_response({"ok": False, "msg": "Testnet is blocked! Mainnet only."})
 
@@ -2116,7 +2112,7 @@ async def api_redeem_promo(request):
             await conn.execute("INSERT INTO promo_claims (user_id, code_id, claimed_at) VALUES ($1, $2, $3)", user_id, promo["id"], now)
             await conn.execute("UPDATE promo_codes SET current_uses = current_uses + 1 WHERE id = $1", promo["id"])
             await conn.execute("UPDATE users SET olk_balance = olk_balance + $1 WHERE user_id = $2", promo["reward"], user_id)
-            
+
             new_bal = await conn.fetchval("SELECT olk_balance FROM users WHERE user_id = $1", user_id)
 
         return web.json_response({"ok": True, "olk_balance": new_bal, "msg": f"تم تفعيل الرمز بنجاح! +{promo['reward']:.0f} OLK"})
@@ -2134,9 +2130,9 @@ async def api_get_referrals(request):
         referral_reward = await get_referral_reward()
         async with db_pool.acquire() as conn:
             rows = await conn.fetch("""
-                SELECT user_id, username, first_name, ref_reward_claimed 
-                FROM users 
-                WHERE referred_by = $1 
+                SELECT user_id, username, first_name, ref_reward_claimed
+                FROM users
+                WHERE referred_by = $1
                 ORDER BY user_id DESC
             """, user_id)
 
@@ -2176,24 +2172,24 @@ async def api_get_tasks(request):
         user_id = tg_user["id"]
         async with db_pool.acquire() as conn:
             rows = await conn.fetch("""
-                SELECT id, title, channel_id, link, reward, max_users, current_completions 
-                FROM dynamic_tasks 
+                SELECT id, title, channel_id, link, reward, max_users, current_completions
+                FROM dynamic_tasks
                 WHERE is_active = 1 AND (max_users = 0 OR current_completions < max_users)
                 ORDER BY id DESC
             """)
             tasks = [dict(r) for r in rows]
 
             group_rows = await conn.fetch("""
-                SELECT id, title, group_id, link, reward, max_users, current_completions 
-                FROM dynamic_group_tasks 
+                SELECT id, title, group_id, link, reward, max_users, current_completions
+                FROM dynamic_group_tasks
                 WHERE is_active = 1 AND (max_users = 0 OR current_completions < max_users)
                 ORDER BY id DESC
             """)
             group_tasks = [dict(r) for r in group_rows]
 
             bot_rows = await conn.fetch("""
-                SELECT id, title, link, reward, max_users, current_completions 
-                FROM dynamic_bot_tasks 
+                SELECT id, title, link, reward, max_users, current_completions
+                FROM dynamic_bot_tasks
                 WHERE is_active = 1 AND (max_users = 0 OR current_completions < max_users)
                 ORDER BY id DESC
             """)
@@ -2336,7 +2332,7 @@ async def api_start_mining_session(request):
 
         is_sub = await check_user_channel_subscribed(user_id)
         if not is_sub:
-            return web.json_response({"ok": False, "msg": "يجب الاشتراك بالقناة الرسمية وقناة الإثباتات لتفعيل التعدين"})
+            return web.json_response({"ok": False, "msg": "يجب الاشتراك بالقناة الإجبارية لتفعيل التعدين"})
 
         referral_reward = await get_referral_reward()
 
@@ -2353,7 +2349,7 @@ async def api_start_mining_session(request):
             row = await conn.fetchrow("SELECT referred_by, ref_reward_claimed FROM users WHERE user_id = $1", user_id)
             if row and row["referred_by"] and row["ref_reward_claimed"] == 0:
                 ref_by = row["referred_by"]
-                
+
                 referrer_fp = await conn.fetchval("SELECT device_fingerprint FROM users WHERE user_id = $1", ref_by)
                 if referrer_fp and referrer_fp == fp:
                     await conn.execute("UPDATE users SET is_banned = 1, ban_reason = $1 WHERE user_id = $2", "محاولة إحالة وهمية من نفس الهاتف (Self-Referral Clone)", user_id)
@@ -2364,7 +2360,7 @@ async def api_start_mining_session(request):
                 try:
                     await bot.send_message(
                         chat_id=ref_by,
-                        text=f"🎉 <b>إحالة مؤكدة!</b> قام صديقك بالاشتراك بالقنوات وتشغيل جلسة التعدين.\n💰 تمت إضافة <b>+{referral_reward:.0f} OLK</b> إلى محفظتك بنجاح!",
+                        text=f"🎉 <b>إحالة مؤكدة!</b> قام صديقك بالاشتراك بالقناة الإجبارية وتشغيل جلسة التعدين.\n💰 تمت إضافة <b>+{referral_reward:.0f} OLK</b> إلى محفظتك بنجاح!",
                         parse_mode="HTML"
                     )
                 except Exception:
@@ -2387,7 +2383,7 @@ async def api_claim_session_rewards(request):
         async with db_pool.acquire() as conn:
             async with conn.transaction():
                 row = await conn.fetchrow("""
-                    SELECT olk_balance, session_active, session_start_timestamp, mining_speed 
+                    SELECT olk_balance, session_active, session_start_timestamp, mining_speed
                     FROM users WHERE user_id = $1 FOR UPDATE
                 """, user_id)
                 if not row or not row["session_active"]:
@@ -2536,7 +2532,7 @@ async def api_withdraw(request):
         async with db_pool.acquire() as conn:
             async with conn.transaction():
                 user_info = await conn.fetchrow("""
-                    SELECT is_whitelisted, is_banned, ton_balance, ip_address, device_fingerprint 
+                    SELECT is_whitelisted, is_banned, ton_balance, ip_address, device_fingerprint
                     FROM users WHERE user_id = $1 FOR UPDATE
                 """, user_id)
 
@@ -2545,8 +2541,8 @@ async def api_withdraw(request):
 
                 if user_info["is_whitelisted"] == 0:
                     other_user = await conn.fetchrow("""
-                        SELECT user_id, ip_address, device_fingerprint FROM users 
-                        WHERE (saved_wallet = $1 OR user_id IN (SELECT user_id FROM withdrawals WHERE wallet_address = $1)) 
+                        SELECT user_id, ip_address, device_fingerprint FROM users
+                        WHERE (saved_wallet = $1 OR user_id IN (SELECT user_id FROM withdrawals WHERE wallet_address = $1))
                         AND user_id != $2 AND is_whitelisted = 0
                         LIMIT 1
                     """, friendly_address, user_id)
@@ -2591,7 +2587,7 @@ async def api_withdraw(request):
                 InlineKeyboardButton(text="❌ رفض", callback_data=f"adm_rej_{w_id}")
             ]
         ])
-        
+
         memo_display = f"\n🏷️ <b>الـ Memo:</b> <code>{html.escape(memo)}</code>" if memo else ""
         admin_notification = (
             f"🚨 <b>طلب سحب TON جديد #{w_id}</b>\n\n"
@@ -2600,7 +2596,7 @@ async def api_withdraw(request):
             f"📫 المحفظة:\n<code>{friendly_address}</code>"
             f"{memo_display}"
         )
-        
+
         admin_withdrawal_messages[w_id] = []
         for adm_id in admin_ids:
             try:
@@ -2639,7 +2635,7 @@ async def api_verify_channel_task(request):
                     return web.json_response({"ok": False, "msg": "تم استلام مكافأة هذه المهمة مسبقاً!"})
 
                 try:
-                    chat_member = await bot.get_chat_member(chat_id=task["channel_id"], user_id=user_id)
+                    chat_member = await bot.get_chat_member(chat_id=_parse_chat_target(task["channel_id"]), user_id=user_id)
                     if chat_member.status in ["left", "kicked"]:
                         return web.json_response({"ok": False, "msg": "❌ لم تنضم للقناة بعد! انضم ثم تحقق."})
                 except Exception:
@@ -2681,7 +2677,7 @@ async def api_verify_group_task(request):
                     return web.json_response({"ok": False, "msg": "تم استلام مكافأة هذه المجموعة مسبقاً!"})
 
                 try:
-                    chat_member = await bot.get_chat_member(chat_id=task["group_id"], user_id=user_id)
+                    chat_member = await bot.get_chat_member(chat_id=_parse_chat_target(task["group_id"]), user_id=user_id)
                     if chat_member.status in ["left", "kicked"]:
                         return web.json_response({"ok": False, "msg": "❌ لم تنضم للمجموعة بعد! انضم ثم تحقق."})
                 except Exception:
@@ -2820,7 +2816,7 @@ async def start_handler(message: Message, command: CommandObject, state: FSMCont
                     await conn.execute("""
                         INSERT INTO users (user_id, username, first_name, referred_by, last_mining_timestamp, mining_speed, olk_balance, activated_miner)
                         VALUES ($1, $2, $3, $4, $5, $6, 0.0, 0)
-                        ON CONFLICT (user_id) DO UPDATE SET 
+                        ON CONFLICT (user_id) DO UPDATE SET
                             referred_by = EXCLUDED.referred_by,
                             username = EXCLUDED.username,
                             first_name = EXCLUDED.first_name
@@ -2831,7 +2827,7 @@ async def start_handler(message: Message, command: CommandObject, state: FSMCont
             await conn.execute("""
                 INSERT INTO users (user_id, username, first_name, last_mining_timestamp, mining_speed, olk_balance, activated_miner)
                 VALUES ($1, $2, $3, $4, $5, 0.0, 0)
-                ON CONFLICT (user_id) DO UPDATE SET 
+                ON CONFLICT (user_id) DO UPDATE SET
                     username = EXCLUDED.username,
                     first_name = EXCLUDED.first_name
             """, user_id, username, first_name, now, DEFAULT_SPEED)
@@ -2842,7 +2838,7 @@ async def start_handler(message: Message, command: CommandObject, state: FSMCont
 
     perms = await get_admin_permissions(user_id)
     ref_rew = await get_referral_reward()
-    
+
     welcome_text = (
         f'<a href="{WELCOME_IMAGE_URL}">&#8288;</a>'
         "🐐⚡ أهلاً بك في عالم <b>OLK VIP CYBER MINING</b> ⚡\n\n"
@@ -2855,7 +2851,7 @@ async def start_handler(message: Message, command: CommandObject, state: FSMCont
         "🚀 رحلتك تبدأ الآن... كن جزءاً من عالم OLK! 👾\n\n"
         "👇 اضغط هنا في الأسفل للبدء معنا وتحقيق الأرباح."
     )
-    
+
     preview_opts = LinkPreviewOptions(
         is_disabled=False,
         url=WELCOME_IMAGE_URL,
@@ -3011,7 +3007,7 @@ async def state_promo_max_uses(message: Message, state: FSMContext):
         await conn.execute("""
             INSERT INTO promo_codes (code, reward, max_uses, current_uses, created_at, is_active)
             VALUES ($1, $2, $3, 0, $4, 1)
-            ON CONFLICT (code) DO UPDATE SET 
+            ON CONFLICT (code) DO UPDATE SET
                 reward = EXCLUDED.reward,
                 max_uses = EXCLUDED.max_uses,
                 current_uses = 0,
@@ -3073,7 +3069,7 @@ async def cb_admin_top_refs(callback: CallbackQuery):
     try:
         async with db_pool.acquire() as conn:
             rows = await conn.fetch("""
-                SELECT 
+                SELECT
                     u.user_id,
                     u.username,
                     u.first_name,
@@ -3551,7 +3547,7 @@ async def state_task_link(message: Message, state: FSMContext):
 
 @dp.message(AddTaskStates.waiting_for_reward)
 async def state_task_reward(message: Message, state: FSMContext):
-    try: 
+    try:
         reward = float(message.text.strip())
         if reward <= 0:
             await message.answer("❌ يجب أن تكون المكافأة أكبر من 0:")
@@ -3580,7 +3576,7 @@ async def state_task_max_users(message: Message, state: FSMContext):
     await state.clear()
     async with db_pool.acquire() as conn:
         await conn.execute("""
-            INSERT INTO dynamic_tasks (title, channel_id, link, reward, max_users, current_completions) 
+            INSERT INTO dynamic_tasks (title, channel_id, link, reward, max_users, current_completions)
             VALUES ($1, $2, $3, $4, $5, 0)
         """, data["title"], data["channel_id"], data["link"], data["reward"], max_users)
 
@@ -3639,7 +3635,7 @@ async def state_group_link(message: Message, state: FSMContext):
 
 @dp.message(AddGroupTaskStates.waiting_for_reward)
 async def state_group_reward(message: Message, state: FSMContext):
-    try: 
+    try:
         reward = float(message.text.strip())
         if reward <= 0:
             await message.answer("❌ يجب أن تكون المكافأة أكبر من 0:")
@@ -3668,7 +3664,7 @@ async def state_group_max_users(message: Message, state: FSMContext):
     await state.clear()
     async with db_pool.acquire() as conn:
         await conn.execute("""
-            INSERT INTO dynamic_group_tasks (title, group_id, link, reward, max_users, current_completions) 
+            INSERT INTO dynamic_group_tasks (title, group_id, link, reward, max_users, current_completions)
             VALUES ($1, $2, $3, $4, $5, 0)
         """, data["title"], data["group_id"], data["link"], data["reward"], max_users)
 
@@ -3721,7 +3717,7 @@ async def state_bot_task_link(message: Message, state: FSMContext):
 
 @dp.message(AddBotTaskStates.waiting_for_reward)
 async def state_bot_task_reward(message: Message, state: FSMContext):
-    try: 
+    try:
         reward = float(message.text.strip())
         if reward <= 0:
             await message.answer("❌ يجب أن تكون المكافأة أكبر من 0:")
@@ -3750,7 +3746,7 @@ async def state_bot_task_max_users(message: Message, state: FSMContext):
     await state.clear()
     async with db_pool.acquire() as conn:
         await conn.execute("""
-            INSERT INTO dynamic_bot_tasks (title, link, reward, max_users, current_completions) 
+            INSERT INTO dynamic_bot_tasks (title, link, reward, max_users, current_completions)
             VALUES ($1, $2, $3, $4, 0)
         """, data["title"], data["link"], data["reward"], max_users)
 
@@ -3872,7 +3868,7 @@ async def approve_withdraw(callback: CallbackQuery):
 
     async with db_pool.acquire() as conn:
         row = await conn.fetchrow("""
-            SELECT w.id, w.user_id, w.amount_ton, w.wallet_address, w.memo, w.status, u.username, u.first_name 
+            SELECT w.id, w.user_id, w.amount_ton, w.wallet_address, w.memo, w.status, u.username, u.first_name
             FROM withdrawals w
             LEFT JOIN users u ON u.user_id = w.user_id
             WHERE w.id = $1
@@ -3932,28 +3928,46 @@ async def approve_withdraw(callback: CallbackQuery):
         [InlineKeyboardButton(text="⚡ ابدأ التعدين الآن", url="https://t.me/OlkaVip_bot")]
     ])
 
+    proof_target = _parse_chat_target(PROOFS_CHANNEL)
+    proof_posted = False
+    proof_err_text = ""
+
     try:
         await bot.send_photo(
-            chat_id=PROOFS_CHANNEL,
+            chat_id=proof_target,
             photo=PAYOUT_PROOF_IMAGE_URL,
             caption=proof_caption,
             parse_mode="HTML",
             reply_markup=proof_kb
         )
+        proof_posted = True
     except Exception as e:
-        print(f"Error posting photo proof: {e}")
+        print(f"[PROOF PHOTO ERROR] target={proof_target} w_id={w_id}: {e}")
         try:
-            await bot.send_message(chat_id=PROOFS_CHANNEL, text=proof_caption, parse_mode="HTML", reply_markup=proof_kb)
-        except Exception: pass
+            await bot.send_message(
+                chat_id=proof_target,
+                text=proof_caption,
+                parse_mode="HTML",
+                reply_markup=proof_kb
+            )
+            proof_posted = True
+        except Exception as e2:
+            proof_err_text = str(e2)
+            print(f"[PROOF MSG ERROR] target={proof_target} w_id={w_id}: {e2}")
 
     admin_done_by = f"@{callback.from_user.username}" if callback.from_user.username else f"ID: {callback.from_user.id}"
     memo_str = f"\n🏷️ <b>الـ Memo:</b> <code>{html.escape(w_memo)}</code>" if w_memo else ""
+    if proof_posted:
+        proof_status_line = "✅ <b>تمت الموافقة والدفع ونشر الإثبات في القناة!</b>"
+    else:
+        proof_status_line = f"⚠️ <b>تمت الموافقة والدفع، لكن فشل النشر التلقائي في القناة:</b> <code>{html.escape(proof_err_text[:180])}</code>"
+
     updated_notice = (
         f"📄 <b>طلب سحب #{w_id}</b>\n"
         f"👤 المستخدم: <code>{uid}</code>\n"
         f"💎 المبلغ: <code>{amount:.4f} TON</code>\n"
         f"📫 المحفظة:\n<code>{wallet_raw}</code>{memo_str}\n\n"
-        f"✅ <b>تمت الموافقة والدفع ونشر الإثبات!</b>\n"
+        f"{proof_status_line}\n"
         f"🛡️ <b>بواسطة:</b> {admin_done_by}"
     )
 
