@@ -34,6 +34,11 @@ INITIAL_MANDATORY_CHANNEL_LINK = os.getenv("MANDATORY_CHANNEL_LINK", "https://t.
 # قناة إثباتات السحب الثابتة (نص فقط بدون صورة)
 PROOFS_CHANNEL = os.getenv("PROOFS_CHANNEL_ID", "@OLK_chbot")
 
+# إعدادات إعلانات Adsgram
+ADSGRAM_BLOCK_ID = os.getenv("ADSGRAM_BLOCK_ID", "YOUR_BLOCK_ID")
+AD_REWARD_OLK = float(os.getenv("AD_REWARD_OLK", "15.0"))
+AD_COOLDOWN_SEC = int(os.getenv("AD_COOLDOWN_SEC", "60"))
+
 PROJECT_TON_WALLET = "UQCPP2tjnAodTy0eCS-LDGzeG6ss5fTmpMICSk1fiQ_peYKi"
 
 CONVERSION_RATE = 13000
@@ -172,6 +177,7 @@ MINI_APP_HTML_TEMPLATE = """<!DOCTYPE html>
   <title>OLK VIP Cyber Mining Engine</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <script src="https://unpkg.com/@tonconnect/ui@latest/dist/tonconnect-ui.min.js"></script>
+  <script src="https://sad.adsgram.ai/js/sad.min.js"></script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
   <style>
     :root {
@@ -359,6 +365,7 @@ MINI_APP_HTML_TEMPLATE = """<!DOCTYPE html>
       gap: 8px; margin-top: 10px;
     }
     .btn-main-action.claim-state { background: linear-gradient(135deg, #f59e0b, #d97706); color: #000; }
+    .btn-main-action.ad-state { background: linear-gradient(135deg, #059669, #10b981); color: #fff; }
     .btn-main-action:disabled { background: #1e293b; color: #64748b; cursor: not-allowed; }
 
     .cyber-promo-capsule {
@@ -644,6 +651,10 @@ MINI_APP_HTML_TEMPLATE = """<!DOCTYPE html>
         <button class="btn-main-action" id="btn-session-control" onclick="handleMiningAction()">
           <i class="fa-solid fa-power-off"></i> <span id="t-btn-mine-text">تشغيل جلسة التعدين</span>
         </button>
+
+        <button class="btn-main-action ad-state" id="btn-watch-ad" onclick="watchAdsgramAd()">
+          <i class="fa-solid fa-play-circle"></i> <span id="t-btn-watch-ad">مشاهدة إعلان Adsgram (+OLK)</span>
+        </button>
       </div>
 
       <div class="cyber-promo-capsule">
@@ -848,6 +859,10 @@ MINI_APP_HTML_TEMPLATE = """<!DOCTYPE html>
     let userId = tg.initDataUnsafe.user.id;
     let referralReward = 60.0;
     let minWithdrawTon = 0.05;
+    const adsgramBlockId = "ADSGRAM_BLOCK_ID_PLACEHOLDER";
+    const AdController = (window.Adsgram && adsgramBlockId && adsgramBlockId !== "YOUR_BLOCK_ID")
+      ? window.Adsgram.init({ blockId: adsgramBlockId })
+      : null;
 
     function getDeepHardwareFingerprint() {
       let persistentToken = localStorage.getItem("olk_device_uuid");
@@ -900,6 +915,7 @@ MINI_APP_HTML_TEMPLATE = """<!DOCTYPE html>
         tonBal: "رصيد TON (Gram):",
         miningEarnings: "أرباح جلسة التعدين الحالية:",
         btnMine: "تشغيل جلسة التعدين",
+        btnWatchAd: "مشاهدة إعلان Adsgram (+OLK)",
         btnClaimAnytime: "المطالبة بالأرباح الآن",
         btnClaimReady: "اكتملت 8 ساعات! طالب بالأرباح",
         statusReady: "متوقف (جاهز لبدء جلسة جديدة)",
@@ -953,6 +969,7 @@ MINI_APP_HTML_TEMPLATE = """<!DOCTYPE html>
         tonBal: "TON (Gram) Balance:",
         miningEarnings: "Current Session Rewards:",
         btnMine: "Start Mining Session",
+        btnWatchAd: "Watch Adsgram Ad (+OLK)",
         btnClaimAnytime: "Claim Rewards Now",
         btnClaimReady: "Completed! Claim Rewards",
         statusReady: "Idle (Ready to Start)",
@@ -1019,6 +1036,7 @@ MINI_APP_HTML_TEMPLATE = """<!DOCTYPE html>
       document.getElementById("t-folk-bal-lbl").innerText = t.olkBal;
       document.getElementById("t-ton-bal-lbl").innerText = t.tonBal;
       document.getElementById("t-mining-earnings-lbl").innerText = t.miningEarnings;
+      document.getElementById("t-btn-watch-ad").innerText = t.btnWatchAd;
       document.getElementById("t-plans-title").innerText = t.plansTitle;
       document.getElementById("t-swap-title").innerText = t.swapTitle;
       document.getElementById("t-swap-receive").innerText = t.swapReceive;
@@ -1053,6 +1071,35 @@ MINI_APP_HTML_TEMPLATE = """<!DOCTYPE html>
 
     function toggleLanguage() {
       applyLanguage(currentLang === "ar" ? "en" : "ar");
+    }
+
+    async function watchAdsgramAd() {
+      const btn = document.getElementById("btn-watch-ad");
+      if (!AdController) {
+        alert(currentLang === "ar" ? "⚠️ لم يتم ضبط معرف إعلانات Adsgram بعد." : "⚠️ Adsgram block ID is not configured.");
+        return;
+      }
+      btn.disabled = true;
+      try {
+        const result = await AdController.show();
+        if (result && result.done) {
+          const res = await fetch("/api/claim_ad_reward", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ initData: rawInitData, fingerprint: currentFingerprint })
+          });
+          const data = await res.json();
+          alert(data.msg);
+          if (data.ok && typeof data.olk_balance === "number") {
+            appOlk = data.olk_balance;
+            document.getElementById("olk-bal-val").innerText = appOlk.toFixed(2) + " OLK";
+          }
+        }
+      } catch (e) {
+        alert(currentLang === "ar" ? "❌ لم تكتمل مشاهدة الإعلان." : "❌ Ad was not completed.");
+      } finally {
+        btn.disabled = false;
+      }
     }
 
     async function renderForceChannels() {
@@ -1723,7 +1770,11 @@ MINI_APP_HTML_TEMPLATE = """<!DOCTYPE html>
 </html>
 """
 
-MINI_APP_HTML = MINI_APP_HTML_TEMPLATE.replace("PROJECT_TON_WALLET_PLACEHOLDER", PROJECT_TON_WALLET)
+MINI_APP_HTML = (
+    MINI_APP_HTML_TEMPLATE
+    .replace("PROJECT_TON_WALLET_PLACEHOLDER", PROJECT_TON_WALLET)
+    .replace("ADSGRAM_BLOCK_ID_PLACEHOLDER", ADSGRAM_BLOCK_ID)
+)
 
 TON_MANIFEST = {
     "url": WEBAPP_URL,
@@ -1807,6 +1858,14 @@ async def init_db():
 
         await conn.execute("""
             UPDATE users SET mining_speed = 0.21 WHERE miner_level = 1;
+        """)
+
+        await conn.execute("""
+        CREATE TABLE IF NOT EXISTS ad_rewards_log (
+            user_id BIGINT PRIMARY KEY,
+            last_claimed_at BIGINT DEFAULT 0,
+            total_claims INTEGER DEFAULT 0
+        );
         """)
 
         await conn.execute("""
@@ -2093,6 +2152,51 @@ async def api_manifest(request):
 async def api_force_channels(request):
     channels = await get_force_channels()
     return web.json_response({"ok": True, "channels": channels})
+
+async def api_claim_ad_reward(request):
+    try:
+        data = await request.json()
+        tg_user = validate_telegram_data(data.get("initData", ""))
+        if not tg_user:
+            return web.json_response({"ok": False, "msg": "طلب غير مصرح به"})
+
+        user_id = tg_user["id"]
+        now = int(time.time())
+
+        if await is_maintenance_active() and not await get_admin_permissions(user_id):
+            return web.json_response({"ok": False, "msg": "المنظومة قيد الصيانة مؤقتاً"})
+
+        if not await check_user_channel_subscribed(user_id):
+            return web.json_response({"ok": False, "msg": "يجب الاشتراك بالقناة الإجبارية أولاً"})
+
+        async with db_pool.acquire() as conn:
+            async with conn.transaction():
+                u = await conn.fetchrow("SELECT is_banned, olk_balance FROM users WHERE user_id = $1 FOR UPDATE", user_id)
+                if not u or u["is_banned"] == 1:
+                    return web.json_response({"ok": False, "msg": "الحساب غير مؤهل"})
+
+                log = await conn.fetchrow("SELECT last_claimed_at FROM ad_rewards_log WHERE user_id = $1 FOR UPDATE", user_id)
+                if log and (now - (log["last_claimed_at"] or 0)) < AD_COOLDOWN_SEC:
+                    rem = AD_COOLDOWN_SEC - (now - log["last_claimed_at"])
+                    return web.json_response({"ok": False, "msg": f"انتظر {rem} ثانية قبل الإعلان التالي"})
+
+                new_bal = (u["olk_balance"] or 0.0) + AD_REWARD_OLK
+                await conn.execute("UPDATE users SET olk_balance = $1 WHERE user_id = $2", new_bal, user_id)
+                await conn.execute("""
+                    INSERT INTO ad_rewards_log (user_id, last_claimed_at, total_claims)
+                    VALUES ($1, $2, 1)
+                    ON CONFLICT (user_id) DO UPDATE SET
+                        last_claimed_at = EXCLUDED.last_claimed_at,
+                        total_claims = ad_rewards_log.total_claims + 1
+                """, user_id, now)
+
+        return web.json_response({
+            "ok": True,
+            "olk_balance": new_bal,
+            "msg": f"✅ تم إضافة +{AD_REWARD_OLK:g} OLK مقابل مشاهدة الإعلان!"
+        })
+    except Exception as e:
+        return web.json_response({"ok": False, "msg": str(e)})
 
 async def api_save_wallet(request):
     try:
@@ -4153,6 +4257,7 @@ async def main():
     app.router.add_get("/api/get_referrals", api_get_referrals)
     app.router.add_post("/api/save_wallet", api_save_wallet)
     app.router.add_post("/api/redeem_promo", api_redeem_promo)
+    app.router.add_post("/api/claim_ad_reward", api_claim_ad_reward)
     app.router.add_post("/api/start_mining_session", api_start_mining_session)
     app.router.add_post("/api/claim_session_rewards", api_claim_session_rewards)
     app.router.add_post("/api/upgrade_rig_ton_direct", api_upgrade_rig_ton_direct)
